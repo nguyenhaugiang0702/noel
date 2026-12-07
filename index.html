@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noel 3D — Cây Thông & Cử Chỉ Tay</title>
+  </head>
+  <body>
+    <div id="scene-container"></div>
+
+    <!-- Top Header HUD -->
+    <header class="hud-top">
+      <div class="brand-card glass">
+        <div class="brand-row">
+          <span class="badge-mode" id="mode-badge">GIẢ LẬP PHÍM</span>
+          <h1>Cây Thông Noel 3D</h1>
+        </div>
+        <p class="status-line" id="status-text">
+          Sẵn sàng! Dùng bàn phím bên dưới để giả lập cử chỉ tay.
+        </p>
+        <p class="nearest-line" id="nearest-info">
+          Ảnh gần nhất: #1 — Đêm Giáng Sinh An Lành
+        </p>
+      </div>
+
+      <div class="action-bar">
+        <label class="btn btn-gold" for="photo-upload" title="Tải ảnh của bạn lên khung ảnh trên cây thông">
+          <span>🖼️</span> Thêm ảnh của bạn
+        </label>
+        <input id="photo-upload" type="file" accept="image/*" multiple hidden />
+
+        <button class="btn glass" id="btn-sound" type="button">
+          <span>🔔</span> Chuông: Tắt
+        </button>
+
+        <button class="btn glass" id="btn-webcam" type="button">
+          <span>📷</span> Bật Webcam
+        </button>
+
+        <button class="btn glass" id="btn-toggle-panel" type="button">
+          <span>⌨️</span> Ẩn bảng phím
+        </button>
+      </div>
+    </header>
+
+    <!-- Optional Webcam Preview (hidden unless webcam active) -->
+    <div class="webcam-preview glass hidden" id="webcam-box">
+      <video id="webcam-video" autoplay playsinline muted></video>
+      <span class="webcam-label">Webcam đang bật</span>
+    </div>
+
+    <!-- Bottom Gesture Simulator & Virtual Hand Panel -->
+    <aside class="simulator-panel glass" id="simulator-panel">
+      <div class="hand-preview">
+        <canvas id="hand-canvas" width="128" height="128"></canvas>
+        <div class="hand-caption" id="hand-pose-label">Sẵn sàng</div>
+      </div>
+
+      <div class="controls-grid">
+        <div class="panel-title">
+          <strong>Giả lập cử chỉ tay bằng bàn phím</strong>
+          <span class="hint">Bấm phím hoặc click trực tiếp</span>
+        </div>
+
+        <div class="gesture-buttons">
+          <button class="gesture-btn" id="btn-wave-left" type="button">
+            <kbd>←</kbd> <kbd>A</kbd>
+            <div class="g-info">
+              <strong>Quơ tay trái</strong>
+              <span>Xoay cây ngược chiều</span>
+            </div>
+          </button>
+
+          <button class="gesture-btn" id="btn-wave-right" type="button">
+            <kbd>→</kbd> <kbd>D</kbd>
+            <div class="g-info">
+              <strong>Quơ tay phải</strong>
+              <span>Xoay cây thuận chiều</span>
+            </div>
+          </button>
+
+          <button class="gesture-btn" id="btn-fist" type="button">
+            <kbd>Space</kbd> <kbd>1</kbd>
+            <div class="g-info">
+              <strong>Nắm tay (Cú đấm)</strong>
+              <span>Cây thông như thường</span>
+            </div>
+          </button>
+
+          <button class="gesture-btn" id="btn-open-five" type="button">
+            <kbd>5</kbd> <kbd>G</kbd>
+            <div class="g-info">
+              <strong>Xòe tay 5 ngón</strong>
+              <span>Show tất cả ảnh trên MH</span>
+            </div>
+          </button>
+
+          <button class="gesture-btn" id="btn-pinch-open" type="button">
+            <kbd>O</kbd> <kbd>↑</kbd>
+            <div class="g-info">
+              <strong>Trỏ & Cái: MỞ</strong>
+              <span>Mở ảnh gần nhất</span>
+            </div>
+          </button>
+
+          <button class="gesture-btn" id="btn-pinch-close" type="button">
+            <kbd>C</kbd> <kbd>↓</kbd>
+            <div class="g-info">
+              <strong>Trỏ & Cái: KHÉP</strong>
+              <span>Đóng ảnh (hoặc <kbd>F</kbd>)</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
+

@@ -1,0 +1,70 @@
+/**
+ * Lightweight Web Audio synthesizer for soft festive chime feedback on gestures.
+ */
+export function createChristmasChime() {
+  let ctx = null;
+  let enabled = false;
+
+  function ensureContext() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) ctx = new AudioCtx();
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
+  function playNote(freq, delay = 0, duration = 0.35, gainLevel = 0.06) {
+    if (!enabled) return;
+    ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  return {
+    isEnabled: () => enabled,
+    toggle: () => {
+      enabled = !enabled;
+      if (enabled) {
+        ensureContext();
+        playNote(659.25, 0, 0.25);
+        playNote(783.99, 0.09, 0.3);
+      }
+      return enabled;
+    },
+    playFist: () => {
+      playNote(392.0, 0, 0.28);
+      playNote(329.63, 0.07, 0.35);
+    },
+    playOpenFive: () => {
+      playNote(523.25, 0, 0.25);
+      playNote(659.25, 0.06, 0.25);
+      playNote(783.99, 0.12, 0.35);
+      playNote(1046.5, 0.18, 0.45);
+    },
+    playPinchOpen: () => {
+      playNote(659.25, 0, 0.25);
+      playNote(987.77, 0.08, 0.38);
+    },
+    playPinchClose: () => {
+      playNote(783.99, 0, 0.22);
+      playNote(523.25, 0.08, 0.3);
+    },
+  };
+}
+
