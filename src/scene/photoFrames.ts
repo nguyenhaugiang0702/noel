@@ -28,6 +28,7 @@ interface MemoryCardSpec {
 interface FrameItemInput {
   title: string;
   texture: THREE.CanvasTexture;
+  aspect: number;
 }
 
 export interface PhotoFrameItem {
@@ -36,6 +37,8 @@ export interface PhotoFrameItem {
   photoMat: THREE.MeshStandardMaterial;
   title: string;
   index: number;
+  frameW: number;
+  frameH: number;
   treeLocalPos: THREE.Vector3;
   treeLocalQuat: THREE.Quaternion;
   currentScale: number;
@@ -304,12 +307,25 @@ function createFestiveCardTexture(
 function createSingleFrameMesh(
   texture: THREE.CanvasTexture,
   title: string,
-  index: number
+  index: number,
+  aspect = 0.8
 ): PhotoFrameItem {
   const group = new THREE.Group();
 
-  const frameW = 0.72;
-  const frameH = 0.9;
+  // Compute balanced photo dimensions matching the image's exact aspect ratio (9:16, 16:9, 1:1, etc.)
+  const safeAspect = Math.max(0.35, Math.min(2.8, aspect));
+  const targetArea = 0.45;
+  let photoH = Math.sqrt(targetArea / safeAspect);
+  let photoW = photoH * safeAspect;
+  const maxSide = 0.92;
+  if (photoW > maxSide || photoH > maxSide) {
+    const down = maxSide / Math.max(photoW, photoH);
+    photoW *= down;
+    photoH *= down;
+  }
+
+  const frameW = photoW + 0.14;
+  const frameH = photoH + 0.16;
   const depth = 0.055;
 
   const outerMat = new THREE.MeshStandardMaterial({
@@ -327,7 +343,7 @@ function createSingleFrameMesh(
   group.add(outerBox);
 
   const matBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(frameW - 0.08, frameH - 0.08, depth + 0.012),
+    new THREE.BoxGeometry(frameW - 0.07, frameH - 0.07, depth + 0.012),
     new THREE.MeshStandardMaterial({ color: 0xfbf7ee, roughness: 0.65 })
   );
   group.add(matBoard);
@@ -341,10 +357,10 @@ function createSingleFrameMesh(
     emissiveIntensity: 0.22,
   });
   const photoPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(frameW - 0.14, frameH - 0.16),
+    new THREE.PlaneGeometry(photoW, photoH),
     photoMat
   );
-  photoPlane.position.z = depth / 2 + 0.008;
+  photoPlane.position.z = depth / 2 + 0.012;
   group.add(photoPlane);
 
   const hook = new THREE.Mesh(
@@ -364,6 +380,8 @@ function createSingleFrameMesh(
     photoMat,
     title,
     index,
+    frameW,
+    frameH,
     treeLocalPos: new THREE.Vector3(),
     treeLocalQuat: new THREE.Quaternion(),
     currentScale: 1,
@@ -436,7 +454,12 @@ export function createPhotoFrameManager(
     const anchors = computeTreeAnchors(items.length);
 
     items.forEach((item, i) => {
-      const frame = createSingleFrameMesh(item.texture, item.title, i);
+      const frame = createSingleFrameMesh(
+        item.texture,
+        item.title,
+        i,
+        item.aspect
+      );
       frame.treeLocalPos.copy(anchors[i].pos);
       frame.treeLocalQuat.copy(anchors[i].quat);
 
@@ -458,6 +481,7 @@ export function createPhotoFrameManager(
   const initialItems: FrameItemInput[] = DEFAULT_MEMORIES.map((mem, idx) => ({
     title: mem.title,
     texture: createFestiveCardTexture(mem, idx),
+    aspect: 512 / 640,
   }));
   rebuildFrames(initialItems);
 
@@ -474,16 +498,21 @@ export function createPhotoFrameManager(
             const url = URL.createObjectURL(file);
             const img = new Image();
             img.onload = () => {
+              const natW = img.naturalWidth || img.width || 512;
+              const natH = img.naturalHeight || img.height || 640;
+              const maxDim = 1024;
+              const downScale = Math.min(1, maxDim / Math.max(natW, natH));
+              const canvasW = Math.max(1, Math.round(natW * downScale));
+              const canvasH = Math.max(1, Math.round(natH * downScale));
+
               const canvas = document.createElement('canvas');
-              canvas.width = 512;
-              canvas.height = 640;
+              canvas.width = canvasW;
+              canvas.height = canvasH;
               const ctx = canvas.getContext('2d');
 
               if (ctx) {
-                const scale = Math.max(512 / img.width, 640 / img.height);
-                const w = img.width * scale;
-                const h = img.height * scale;
-                ctx.drawImage(img, (512 - w) / 2, (640 - h) / 2, w, h);
+                // Draw full image edge-to-edge preserving original aspect ratio (no cropping)
+                ctx.drawImage(img, 0, 0, canvasW, canvasH);
               }
 
               URL.revokeObjectURL(url);
@@ -492,7 +521,11 @@ export function createPhotoFrameManager(
               tex.anisotropy = 4;
               const cleanName =
                 file.name.replace(/\.[^.]+$/, '') || `Ảnh #${idx + 1}`;
-              resolve({ title: cleanName, texture: tex });
+              resolve({
+                title: cleanName,
+                texture: tex,
+                aspect: natW / natH,
+              });
             };
             img.onerror = () => {
               URL.revokeObjectURL(url);
@@ -517,6 +550,7 @@ export function createPhotoFrameManager(
       combined.push({
         title: DEFAULT_MEMORIES[padIdx].title,
         texture: createFestiveCardTexture(DEFAULT_MEMORIES[padIdx], padIdx),
+        aspect: 512 / 640,
       });
       padIdx++;
     }
@@ -583,10 +617,6 @@ export function createPhotoFrameManager(
     const visibleWidth = visibleHeight * camera.aspect;
     const spacingX = Math.min(2.1, (visibleWidth * 0.78) / Math.max(1, cols));
     const spacingY = Math.min(2.35, (visibleHeight * 0.72) / Math.max(1, rows));
-    const galleryScale = Math.min(
-      1.55,
-      Math.max(0.95, Math.min(spacingX / 0.92, spacingY / 1.15))
-    );
 
     const lerpAlpha = 1 - Math.exp(-7.5 * dt);
 
@@ -595,12 +625,21 @@ export function createPhotoFrameManager(
 
       if (i === zoomedIndex) {
         const zoomDist = 3.05;
-        targetPos.copy(camera.position).addScaledVector(camForward, zoomDist);
-        targetPos.y += Math.sin(elapsed * 1.8) * 0.025;
+        const zoomVisibleH =
+          2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * zoomDist;
+        const zoomVisibleW = zoomVisibleH * camera.aspect;
 
-        lookMatrix.lookAt(targetPos, camera.position, camUp);
+        targetPos.copy(camera.position).addScaledVector(camForward, zoomDist);
+        targetPos.y += Math.sin(elapsed * 1.8) * 0.02;
+
+        // Matrix4.lookAt(eye, target, up) orients +Z toward eye (the camera)
+        lookMatrix.lookAt(camera.position, targetPos, camUp);
         targetQuat.setFromRotationMatrix(lookMatrix);
-        desiredScale = 2.05;
+        desiredScale = Math.min(
+          2.25,
+          (zoomVisibleW * 0.82) / frame.frameW,
+          (zoomVisibleH * 0.64) / frame.frameH
+        );
 
         zoomLight.position
           .copy(camera.position)
@@ -626,9 +665,18 @@ export function createPhotoFrameManager(
           .addScaledVector(camRight, offsetX)
           .addScaledVector(camUp, offsetY);
 
-        lookMatrix.lookAt(targetPos, camera.position, camUp);
+        lookMatrix.lookAt(camera.position, targetPos, camUp);
         targetQuat.setFromRotationMatrix(lookMatrix);
-        desiredScale = galleryScale;
+        desiredScale = Math.min(
+          1.55,
+          Math.max(
+            0.75,
+            Math.min(
+              (spacingX * 0.86) / frame.frameW,
+              (spacingY * 0.84) / frame.frameH
+            )
+          )
+        );
       } else {
         tempMatrix.makeRotationFromQuaternion(frame.treeLocalQuat);
         tempMatrix.setPosition(frame.treeLocalPos);
@@ -664,6 +712,11 @@ export function createPhotoFrameManager(
         lerpAlpha
       );
       frame.outerMat.emissive.setHex(isHighlighted ? 0xffb703 : 0x3b2606);
+      frame.photoMat.emissiveIntensity = THREE.MathUtils.lerp(
+        frame.photoMat.emissiveIntensity,
+        i === zoomedIndex ? 0.48 : 0.24,
+        lerpAlpha
+      );
     });
 
     if (zoomedIndex === -1) {
