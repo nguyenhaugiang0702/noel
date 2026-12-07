@@ -265,57 +265,91 @@ export function createGestureController(
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const isSecure = typeof window !== 'undefined' && window.isSecureContext;
       onStatus(
-        'Trình duyệt không hỗ trợ Webcam (hoặc chưa dùng HTTPS) — đang dùng Giả lập phím',
+        isSecure
+          ? 'Trình duyệt không hỗ trợ Camera — đang dùng Giả lập phím'
+          : 'Cần mở bằng HTTPS (npm run dev:https) để điện thoại cho phép dùng Cam trước!',
         'simulator'
       );
       return false;
     }
 
     try {
-      onStatus('Đang kiểm tra Webcam...', 'simulator');
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 320, height: 240, facingMode: 'user' },
-        audio: false,
-      });
+      onStatus('Đang mở Cam trước...', 'simulator');
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'user' },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        });
+      } catch {
+        // Fallback if device rejects ideal constraints
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
 
       videoEl = previewVideoElement;
+      videoEl.setAttribute('playsinline', 'true');
+      videoEl.muted = true;
       videoEl.srcObject = mediaStream;
       await videoEl.play();
 
       onStatus('Đang tải mô hình nhận diện bàn tay...', 'webcam');
       const vision = await import('@mediapipe/tasks-vision');
       const fileset = await vision.FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm'
       );
-      handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 1,
-      });
+
+      try {
+        handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        });
+      } catch {
+        // Mobile browsers often reject secondary WebGL GPU delegates alongside Three.js
+        handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        });
+      }
 
       webcamActive = true;
       prevWristX = null;
       lastGestureSent = '';
       onStatus(
-        'Đã bật Webcam nhận diện cử chỉ tay! (Vẫn hỗ trợ phím)',
+        'Đã bật Cam trước nhận diện cử chỉ tay!',
         'webcam'
       );
       return true;
     } catch (err: unknown) {
       stopWebcam();
       const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : '';
       const reason =
         errName === 'NotFoundError' || errName === 'DevicesNotFoundError'
-          ? 'Không tìm thấy Webcam trên PC'
-          : errName === 'NotAllowedError'
-          ? 'Chưa cấp quyền Webcam'
-          : 'Không thể khởi động Webcam';
-      onStatus(`${reason} — đang dùng chế độ Giả lập phím`, 'simulator');
+          ? 'Không tìm thấy Camera'
+          : errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+          ? 'Chưa cấp quyền Camera trên trình duyệt'
+          : errName === 'NotReadableError'
+          ? 'Camera đang bị ứng dụng khác chiếm dụng'
+          : `Lỗi Camera (${errName || errMsg || 'không xác định'})`;
+      onStatus(`${reason} — đang dùng chế độ Giả lập`, 'simulator');
       return false;
     }
   }

@@ -277,6 +277,8 @@ export default function NoelExperience() {
   async function handleWebcamToggle(): Promise<void> {
     if (!gestureCtrlRef.current || !webcamVideoRef.current) return;
     setWebcamLoading(true);
+    // Keep video element rendered (not display:none) while starting stream on mobile Safari/Chrome
+    if (!webcamActive) setWebcamActive(true);
     const active = await gestureCtrlRef.current.toggleWebcam(
       webcamVideoRef.current
     );
