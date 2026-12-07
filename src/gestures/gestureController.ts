@@ -1,58 +1,105 @@
+import type { HandLandmarker, NormalizedLandmark } from '@mediapipe/tasks-vision';
+import type { GesturePoseName } from '../ui/virtualHandHud';
+
+export type GestureInputMode = 'simulator' | 'webcam';
+
+export interface GestureCallbacks {
+  onWave: (directionImpulse: number) => void;
+  onFist: () => void;
+  onOpenFive: () => void;
+  onPinchOpen: () => void;
+  onPinchClose: () => void;
+  onPoseVisual: (poseName: GesturePoseName, waveVel: number) => void;
+  onStatus: (text: string, mode: GestureInputMode) => void;
+}
+
+export interface GestureController {
+  update: (dt: number) => void;
+  toggleWebcam: (previewVideoElement: HTMLVideoElement) => Promise<boolean>;
+  stopWebcam: () => void;
+  isWebcamActive: () => boolean;
+  triggerFist: () => void;
+  triggerOpenFive: () => void;
+  triggerPinchOpen: () => void;
+  triggerPinchClose: () => void;
+  triggerWave: (dir: number) => void;
+  dispose: () => void;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function dist2D(a: NormalizedLandmark, b: NormalizedLandmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 /**
  * Unified Hand Gesture Controller supporting:
  * 1. Full Keyboard Simulation (active by default when no webcam is present)
  * 2. Optional Real Webcam Hand Tracking via @mediapipe/tasks-vision
  */
-export function createGestureController(callbacks) {
+export function createGestureController(
+  callbacks: GestureCallbacks
+): GestureController {
   const {
-    onWave,       // (directionImpulse) => void
-    onFist,       // () => void
-    onOpenFive,   // () => void
-    onPinchOpen,  // () => void
-    onPinchClose, // () => void
-    onPoseVisual, // (poseName, waveVel) => void
-    onStatus,     // (text, mode) => void
+    onWave,
+    onFist,
+    onOpenFive,
+    onPinchOpen,
+    onPinchClose,
+    onPoseVisual,
+    onStatus,
   } = callbacks;
 
-  const heldKeys = new Set();
+  const heldKeys = new Set<string>();
   let pinchOpenState = false;
   let webcamActive = false;
-  let videoEl = null;
-  let handLandmarker = null;
-  let mediaStream = null;
+  let videoEl: HTMLVideoElement | null = null;
+  let handLandmarker: HandLandmarker | null = null;
+  let mediaStream: MediaStream | null = null;
   let lastVideoTime = -1;
-  let prevWristX = null;
+  let prevWristX: number | null = null;
   let lastGestureSent = '';
   let gestureCooldownUntil = 0;
 
-  function triggerFist(source = 'Phím') {
+  function triggerFist(source = 'Phím'): void {
     pinchOpenState = false;
     onFist();
     onPoseVisual('FIST', 0);
-    onStatus(`[${source}] Nắm tay (Cú đấm) → Cây thông trở lại bình thường`, 'simulator');
+    onStatus(
+      `[${source}] Nắm tay (Cú đấm) → Cây thông trở lại bình thường`,
+      'simulator'
+    );
   }
 
-  function triggerOpenFive(source = 'Phím') {
+  function triggerOpenFive(source = 'Phím'): void {
     onOpenFive();
     onPoseVisual('OPEN_FIVE', 0);
-    onStatus(`[${source}] Xòe 5 ngón → Hiển thị tất cả ảnh lên màn hình`, 'simulator');
+    onStatus(
+      `[${source}] Xòe 5 ngón → Hiển thị tất cả ảnh lên màn hình`,
+      'simulator'
+    );
   }
 
-  function triggerPinchOpen(source = 'Phím') {
+  function triggerPinchOpen(source = 'Phím'): void {
     pinchOpenState = true;
     onPinchOpen();
     onPoseVisual('PINCH_OPEN', 0);
-    onStatus(`[${source}] Ngón trỏ & cái MỞ → Mở ảnh gần nhất`, 'simulator');
+    onStatus(
+      `[${source}] Ngón trỏ & cái MỞ → Mở ảnh gần nhất`,
+      'simulator'
+    );
   }
 
-  function triggerPinchClose(source = 'Phím') {
+  function triggerPinchClose(source = 'Phím'): void {
     pinchOpenState = false;
     onPinchClose();
     onPoseVisual('PINCH_CLOSE', 0);
     onStatus(`[${source}] Ngón trỏ & cái KHÉP → Đóng ảnh`, 'simulator');
   }
 
-  function triggerWave(dir, source = 'Phím') {
+  function triggerWave(dir: number, source = 'Phím'): void {
     onWave(dir);
     onPoseVisual('WAVE', dir * 2.5);
     onStatus(
@@ -61,14 +108,21 @@ export function createGestureController(callbacks) {
     );
   }
 
-  // =============================================
-  // KEYBOARD SIMULATOR (Giả lập thành phím)
-  // =============================================
-  function handleKeyDown(e) {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  function handleKeyDown(e: KeyboardEvent): void {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+    ) {
+      return;
+    }
 
     const code = e.code;
-    if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code)) {
+    if (
+      ['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+        code
+      )
+    ) {
       e.preventDefault();
     }
 
@@ -113,38 +167,31 @@ export function createGestureController(callbacks) {
     }
   }
 
-  function handleKeyUp(e) {
+  function handleKeyUp(e: KeyboardEvent): void {
     heldKeys.delete(e.code);
   }
 
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
 
-  // =============================================
-  // OPTIONAL MEDIAPIPE WEBCAM HAND TRACKING
-  // =============================================
-  function dist2D(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  }
-
-  function classifyHandLandmarks(lm, nowMs) {
+  function classifyHandLandmarks(
+    lm: NormalizedLandmark[],
+    nowMs: number
+  ): void {
     const wrist = lm[0];
     const middleMcp = lm[9];
     const palmSize = Math.max(0.05, dist2D(wrist, middleMcp));
 
-    // Check wrist horizontal wave velocity
     if (prevWristX !== null) {
       const dx = wrist.x - prevWristX;
       if (Math.abs(dx) > 0.018) {
-        // Webcam is mirrored visually, invert dx so waving right spins naturally
-        const impulse = THREE_CLAMP(-dx * 42, -3.5, 3.5);
+        const impulse = clamp(-dx * 42, -3.5, 3.5);
         onWave(impulse);
         onPoseVisual('WAVE', impulse * 1.4);
       }
     }
     prevWristX = wrist.x;
 
-    // Determine which fingers are extended (tip farther from wrist than PIP joint)
     const indexExt = dist2D(lm[8], wrist) > dist2D(lm[6], wrist) * 1.12;
     const middleExt = dist2D(lm[12], wrist) > dist2D(lm[10], wrist) * 1.12;
     const ringExt = dist2D(lm[16], wrist) > dist2D(lm[14], wrist) * 1.12;
@@ -160,8 +207,10 @@ export function createGestureController(callbacks) {
 
     if (nowMs < gestureCooldownUntil) return;
 
-    // 1. Fist: all fingers curled
-    if (extendedCount === 0 || (!indexExt && !middleExt && !ringExt && !pinkyExt && !thumbExt)) {
+    if (
+      extendedCount === 0 ||
+      (!indexExt && !middleExt && !ringExt && !pinkyExt && !thumbExt)
+    ) {
       if (lastGestureSent !== 'FIST') {
         lastGestureSent = 'FIST';
         gestureCooldownUntil = nowMs + 350;
@@ -170,7 +219,6 @@ export function createGestureController(callbacks) {
       return;
     }
 
-    // 2. Open 5 fingers: all 5 extended
     if (thumbExt && indexExt && middleExt && ringExt && pinkyExt) {
       if (lastGestureSent !== 'OPEN_FIVE') {
         lastGestureSent = 'OPEN_FIVE';
@@ -180,7 +228,6 @@ export function createGestureController(callbacks) {
       return;
     }
 
-    // 3. Index + Thumb Open/Close detection (when middle/ring/pinky are not all spread)
     if (!middleExt && !ringExt && !pinkyExt) {
       const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
       if (pinchDist > 0.45 && lastGestureSent !== 'PINCH_OPEN') {
@@ -195,18 +242,32 @@ export function createGestureController(callbacks) {
     }
   }
 
-  function THREE_CLAMP(v, min, max) {
-    return Math.max(min, Math.min(max, v));
+  function stopWebcam(): void {
+    webcamActive = false;
+    prevWristX = null;
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+      mediaStream = null;
+    }
+    if (videoEl) {
+      videoEl.srcObject = null;
+    }
+    onStatus('Chế độ Giả lập phím đang hoạt động', 'simulator');
   }
 
-  async function toggleWebcam(previewVideoElement) {
+  async function toggleWebcam(
+    previewVideoElement: HTMLVideoElement
+  ): Promise<boolean> {
     if (webcamActive) {
       stopWebcam();
       return false;
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      onStatus('Trình duyệt không hỗ trợ Webcam — đang dùng Giả lập phím', 'simulator');
+      onStatus(
+        'Trình duyệt không hỗ trợ Webcam (hoặc chưa dùng HTTPS) — đang dùng Giả lập phím',
+        'simulator'
+      );
       return false;
     }
 
@@ -239,14 +300,18 @@ export function createGestureController(callbacks) {
       webcamActive = true;
       prevWristX = null;
       lastGestureSent = '';
-      onStatus('Đã bật Webcam nhận diện cử chỉ tay! (Vẫn hỗ trợ phím)', 'webcam');
+      onStatus(
+        'Đã bật Webcam nhận diện cử chỉ tay! (Vẫn hỗ trợ phím)',
+        'webcam'
+      );
       return true;
-    } catch (err) {
+    } catch (err: unknown) {
       stopWebcam();
+      const errName = err instanceof Error ? err.name : '';
       const reason =
-        err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError'
+        errName === 'NotFoundError' || errName === 'DevicesNotFoundError'
           ? 'Không tìm thấy Webcam trên PC'
-          : err?.name === 'NotAllowedError'
+          : errName === 'NotAllowedError'
           ? 'Chưa cấp quyền Webcam'
           : 'Không thể khởi động Webcam';
       onStatus(`${reason} — đang dùng chế độ Giả lập phím`, 'simulator');
@@ -254,21 +319,7 @@ export function createGestureController(callbacks) {
     }
   }
 
-  function stopWebcam() {
-    webcamActive = false;
-    prevWristX = null;
-    if (mediaStream) {
-      mediaStream.getTracks().forEach((t) => t.stop());
-      mediaStream = null;
-    }
-    if (videoEl) {
-      videoEl.srcObject = null;
-    }
-    onStatus('Chế độ Giả lập phím đang hoạt động', 'simulator');
-  }
-
-  function update(dt) {
-    // Continuous wave rotation while ArrowLeft/ArrowRight or A/D are held
+  function update(dt: number): void {
     if (heldKeys.has('ArrowLeft') || heldKeys.has('KeyA')) {
       onWave(-4.5 * dt);
       onPoseVisual('WAVE', -1.8);
@@ -278,7 +329,6 @@ export function createGestureController(callbacks) {
       onPoseVisual('WAVE', 1.8);
     }
 
-    // Webcam detection loop
     if (webcamActive && handLandmarker && videoEl && videoEl.readyState >= 2) {
       const now = performance.now();
       if (videoEl.currentTime !== lastVideoTime) {
@@ -302,7 +352,7 @@ export function createGestureController(callbacks) {
     triggerOpenFive: () => triggerOpenFive('Nút bấm'),
     triggerPinchOpen: () => triggerPinchOpen('Nút bấm'),
     triggerPinchClose: () => triggerPinchClose('Nút bấm'),
-    triggerWave: (dir) => triggerWave(dir, 'Nút bấm'),
+    triggerWave: (dir: number) => triggerWave(dir, 'Nút bấm'),
     dispose: () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);

@@ -134,6 +134,11 @@ body {
   transform: translateY(0);
 }
 
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .btn-gold {
   background: linear-gradient(135deg, #d92638, #b5172b);
   border: 1px solid rgba(255, 214, 120, 0.55);
@@ -332,6 +337,45 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .hand-preview {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-top {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+  }
+  .brand-card {
+    padding: 9px 12px;
+  }
+  .brand-row h1 {
+    font-size: 0.96rem;
+  }
+  .status-line,
+  .nearest-line {
+    font-size: 0.75rem;
+  }
+  .btn {
+    padding: 7px 10px;
+    font-size: 0.76rem;
+  }
+  .simulator-panel {
+    bottom: 10px;
+    width: calc(100vw - 20px);
+    padding: 10px;
+    border-radius: 14px;
+  }
+  .panel-title .hint {
+    display: none;
+  }
+  .gesture-btn {
+    padding: 7px 8px;
+    gap: 6px;
+  }
+  .gesture-btn kbd {
     display: none;
   }
 }

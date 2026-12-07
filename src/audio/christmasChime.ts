@@ -1,13 +1,25 @@
+export interface ChristmasChime {
+  isEnabled: () => boolean;
+  toggle: () => boolean;
+  playFist: () => void;
+  playOpenFive: () => void;
+  playPinchOpen: () => void;
+  playPinchClose: () => void;
+}
+
 /**
  * Lightweight Web Audio synthesizer for soft festive chime feedback on gestures.
  */
-export function createChristmasChime() {
-  let ctx = null;
+export function createChristmasChime(): ChristmasChime {
+  let ctx: AudioContext | null = null;
   let enabled = false;
 
-  function ensureContext() {
+  function ensureContext(): void {
     if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
       if (AudioCtx) ctx = new AudioCtx();
     }
     if (ctx && ctx.state === 'suspended') {
@@ -15,7 +27,12 @@ export function createChristmasChime() {
     }
   }
 
-  function playNote(freq, delay = 0, duration = 0.35, gainLevel = 0.06) {
+  function playNote(
+    freq: number,
+    delay = 0,
+    duration = 0.35,
+    gainLevel = 0.06
+  ): void {
     if (!enabled) return;
     ensureContext();
     if (!ctx) return;

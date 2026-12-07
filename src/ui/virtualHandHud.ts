@@ -1,8 +1,30 @@
+export type GesturePoseName =
+  | 'FIST'
+  | 'OPEN_FIVE'
+  | 'PINCH_OPEN'
+  | 'PINCH_CLOSE'
+  | 'WAVE'
+  | 'IDLE';
+
+export interface VirtualHandVisualizer {
+  setPose: (poseName: GesturePoseName, waveVelocity?: number) => void;
+  draw: (dt: number) => void;
+}
+
+interface FingerSpec {
+  bx: number;
+  by: number;
+  angle: number;
+  len: number;
+}
+
 /**
  * Draws an animated glowing virtual hand on a 2D canvas to visualize the current gesture
  * (especially helpful when simulating hand gestures with the keyboard).
  */
-export function createVirtualHandVisualizer(canvas) {
+export function createVirtualHandVisualizer(
+  canvas: HTMLCanvasElement
+): VirtualHandVisualizer {
   const ctx = canvas.getContext('2d');
 
   // Target joint openness [thumb, index, middle, ring, pinky] in range [0..1]
@@ -13,7 +35,11 @@ export function createVirtualHandVisualizer(canvas) {
   let pinchHighlight = false;
   let activeColor = '#ffd166';
 
-  function setPose(poseName, waveVelocity = 0) {
+  function setTargets(arr: [number, number, number, number, number]): void {
+    for (let i = 0; i < 5; i++) targetFingers[i] = arr[i];
+  }
+
+  function setPose(poseName: GesturePoseName, waveVelocity = 0): void {
     pinchHighlight = false;
     switch (poseName) {
       case 'FIST':
@@ -45,11 +71,9 @@ export function createVirtualHandVisualizer(canvas) {
     targetTilt = Math.max(-0.45, Math.min(0.45, waveVelocity * 0.18));
   }
 
-  function setTargets(arr) {
-    for (let i = 0; i < 5; i++) targetFingers[i] = arr[i];
-  }
+  function draw(dt: number): void {
+    if (!ctx) return;
 
-  function draw(dt) {
     const alpha = 1 - Math.exp(-12 * dt);
     for (let i = 0; i < 5; i++) {
       currentFingers[i] += (targetFingers[i] - currentFingers[i]) * alpha;
@@ -83,21 +107,19 @@ export function createVirtualHandVisualizer(canvas) {
     ctx.fill();
     ctx.stroke();
 
-    // Finger base offsets & angles
-    const fingerSpecs = [
-      { bx: -21, by: -4, angle: -0.78, len: 30 }, // Thumb
-      { bx: -14, by: -20, angle: -0.18, len: 38 }, // Index
-      { bx: -4, by: -22, angle: -0.02, len: 42 }, // Middle
-      { bx: 6, by: -21, angle: 0.14, len: 38 }, // Ring
-      { bx: 16, by: -18, angle: 0.3, len: 31 }, // Pinky
+    const fingerSpecs: FingerSpec[] = [
+      { bx: -21, by: -4, angle: -0.78, len: 30 },
+      { bx: -14, by: -20, angle: -0.18, len: 38 },
+      { bx: -4, by: -22, angle: -0.02, len: 42 },
+      { bx: 6, by: -21, angle: 0.14, len: 38 },
+      { bx: 16, by: -18, angle: 0.3, len: 31 },
     ];
 
-    const tips = [];
+    const tips: Array<{ x: number; y: number }> = [];
 
     fingerSpecs.forEach((f, idx) => {
       const open = currentFingers[idx];
       const extLen = 10 + open * f.len;
-      // When pinched closed (index & thumb near 0.42), pull thumb and index slightly toward each other
       let angle = f.angle;
       if (pinchHighlight && open < 0.6 && (idx === 0 || idx === 1)) {
         angle = idx === 0 ? -0.35 : -0.32;
@@ -115,14 +137,12 @@ export function createVirtualHandVisualizer(canvas) {
       ctx.lineTo(tx, ty);
       ctx.stroke();
 
-      // Fingertip joint dot
       ctx.fillStyle = idx <= 1 && pinchHighlight ? '#ffffff' : activeColor;
       ctx.beginPath();
       ctx.arc(tx, ty, 3.2, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Draw indicator line between Thumb tip & Index tip when pinch mode is active
     if (pinchHighlight && tips.length >= 2) {
       ctx.save();
       ctx.setLineDash([3, 3]);

@@ -1,6 +1,47 @@
 import * as THREE from 'three';
 
-const DEFAULT_MEMORIES = [
+export type BaseMode = 'NORMAL' | 'GALLERY';
+
+export interface PhotoFrameStatus {
+  total: number;
+  nearestIndex: number;
+  nearestTitle: string;
+  zoomedIndex: number;
+  zoomedTitle: string | null;
+}
+
+export interface PhotoFrameManager {
+  update: (dt: number, elapsed: number, baseMode: BaseMode) => void;
+  openNearestPhoto: () => PhotoFrameItem | undefined;
+  closeZoomedPhoto: () => void;
+  loadUserPhotos: (fileList: FileList) => Promise<number>;
+  getStatus: () => PhotoFrameStatus;
+}
+
+interface MemoryCardSpec {
+  title: string;
+  subtitle: string;
+  palette: [string, string, string];
+  icon: string;
+}
+
+interface FrameItemInput {
+  title: string;
+  texture: THREE.CanvasTexture;
+}
+
+export interface PhotoFrameItem {
+  group: THREE.Group;
+  outerMat: THREE.MeshStandardMaterial;
+  photoMat: THREE.MeshStandardMaterial;
+  title: string;
+  index: number;
+  treeLocalPos: THREE.Vector3;
+  treeLocalQuat: THREE.Quaternion;
+  currentScale: number;
+}
+
+const DEFAULT_MEMORIES: MemoryCardSpec[] = [
   { title: 'Đêm Giáng Sinh An Lành', subtitle: '24 • 12 • Noel Ấm Áp', palette: ['#16324f', '#2a6f97', '#ffd166'], icon: 'tree' },
   { title: 'Ánh Sao Hy Vọng', subtitle: 'Điều Ước Dưới Cây Thông', palette: ['#241744', '#5c2d91', '#ffe07d'], icon: 'star' },
   { title: 'Tuyệt Đẹp Mùa Đông', subtitle: 'Bông Tuyết Đầu Mùa', palette: ['#0f2d46', '#3a7ca5', '#eef8ff'], icon: 'snowflake' },
@@ -13,75 +54,31 @@ const DEFAULT_MEMORIES = [
   { title: 'Chúc Mừng Năm Mới', subtitle: 'Hạnh Phúc & Bình An', palette: ['#2b193d', '#8338ec', '#ffbe0b'], icon: 'sparkles' },
 ];
 
-/**
- * Draws an illustrated festive holiday card on a 512x640 canvas for default frames.
- */
-function createFestiveCardTexture(memory, index) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 640;
-  const ctx = canvas.getContext('2d');
-  const [c1, c2, accent] = memory.palette;
-
-  // Gradient sky/backdrop
-  const grad = ctx.createLinearGradient(0, 0, 0, 640);
-  grad.addColorStop(0, c1);
-  grad.addColorStop(1, c2);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 640);
-
-  // Soft decorative stars/snow dots
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  for (let i = 0; i < 42; i++) {
-    const sx = ((i * 97 + index * 31) % 472) + 20;
-    const sy = ((i * 151 + index * 53) % 440) + 20;
-    const sr = (i % 3) + 1.5;
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fill();
+function drawStarPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  spikes: number,
+  outerR: number,
+  innerR: number
+): void {
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
-
-  // Center illustration halo
-  const halo = ctx.createRadialGradient(256, 250, 12, 256, 250, 170);
-  halo.addColorStop(0, 'rgba(255,255,255,0.28)');
-  halo.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(40, 60, 432, 380);
-
-  ctx.save();
-  ctx.translate(256, 250);
-  drawFestiveIcon(ctx, memory.icon, accent);
-  ctx.restore();
-
-  // Inner ornamental border
-  ctx.strokeStyle = 'rgba(255, 224, 140, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(24, 24, 464, 592);
-
-  // Caption banner at bottom
-  ctx.fillStyle = 'rgba(8, 12, 24, 0.58)';
-  ctx.fillRect(36, 470, 440, 126);
-
-  ctx.fillStyle = accent;
-  ctx.font = 'bold 28px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(memory.title, 256, 522);
-
-  ctx.fillStyle = '#edf2ff';
-  ctx.font = '19px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(memory.subtitle, 256, 558);
-
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.font = 'bold 14px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`KHUNG ẢNH #${index + 1}`, 256, 584);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  ctx.closePath();
 }
 
-function drawFestiveIcon(ctx, icon, accent) {
+function drawFestiveIcon(
+  ctx: CanvasRenderingContext2D,
+  icon: string,
+  accent: string
+): void {
   ctx.strokeStyle = accent;
   ctx.fillStyle = accent;
   ctx.lineCap = 'round';
@@ -239,30 +236,82 @@ function drawFestiveIcon(ctx, icon, accent) {
   }
 }
 
-function drawStarPath(ctx, cx, cy, spikes, outerR, innerR) {
-  ctx.beginPath();
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const angle = (i * Math.PI) / spikes - Math.PI / 2;
-    const x = cx + Math.cos(angle) * r;
-    const y = cy + Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+function createFestiveCardTexture(
+  memory: MemoryCardSpec,
+  index: number
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d');
+  const [c1, c2, accent] = memory.palette;
+
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 640);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 640);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 97 + index * 31) % 472) + 20;
+      const sy = ((i * 151 + index * 53) % 440) + 20;
+      const sr = (i % 3) + 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const halo = ctx.createRadialGradient(256, 250, 12, 256, 250, 170);
+    halo.addColorStop(0, 'rgba(255,255,255,0.28)');
+    halo.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(40, 60, 432, 380);
+
+    ctx.save();
+    ctx.translate(256, 250);
+    drawFestiveIcon(ctx, memory.icon, accent);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255, 224, 140, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(24, 24, 464, 592);
+
+    ctx.fillStyle = 'rgba(8, 12, 24, 0.58)';
+    ctx.fillRect(36, 470, 440, 126);
+
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 28px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(memory.title, 256, 522);
+
+    ctx.fillStyle = '#edf2ff';
+    ctx.font = '19px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(memory.subtitle, 256, 558);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = 'bold 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`KHUNG ẢNH #${index + 1}`, 256, 584);
   }
-  ctx.closePath();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
-/**
- * Builds a single 3D ornate photo frame with mat, photo plane, and golden highlight rim.
- */
-function createSingleFrameMesh(texture, title, index) {
+function createSingleFrameMesh(
+  texture: THREE.CanvasTexture,
+  title: string,
+  index: number
+): PhotoFrameItem {
   const group = new THREE.Group();
 
   const frameW = 0.72;
   const frameH = 0.9;
   const depth = 0.055;
 
-  // Outer gilded wooden frame
   const outerMat = new THREE.MeshStandardMaterial({
     color: 0xd9a441,
     metalness: 0.65,
@@ -270,18 +319,19 @@ function createSingleFrameMesh(texture, title, index) {
     emissive: 0x3b2606,
     emissiveIntensity: 0.25,
   });
-  const outerBox = new THREE.Mesh(new THREE.BoxGeometry(frameW, frameH, depth), outerMat);
+  const outerBox = new THREE.Mesh(
+    new THREE.BoxGeometry(frameW, frameH, depth),
+    outerMat
+  );
   outerBox.castShadow = true;
   group.add(outerBox);
 
-  // Cream mat backing
   const matBoard = new THREE.Mesh(
     new THREE.BoxGeometry(frameW - 0.08, frameH - 0.08, depth + 0.012),
     new THREE.MeshStandardMaterial({ color: 0xfbf7ee, roughness: 0.65 })
   );
   group.add(matBoard);
 
-  // Photo face
   const photoMat = new THREE.MeshStandardMaterial({
     map: texture,
     roughness: 0.35,
@@ -297,10 +347,13 @@ function createSingleFrameMesh(texture, title, index) {
   photoPlane.position.z = depth / 2 + 0.008;
   group.add(photoPlane);
 
-  // Small hanging hook ring on top
   const hook = new THREE.Mesh(
     new THREE.TorusGeometry(0.05, 0.014, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0xffdf78, metalness: 0.85, roughness: 0.2 })
+    new THREE.MeshStandardMaterial({
+      color: 0xffdf78,
+      metalness: 0.85,
+      roughness: 0.2,
+    })
   );
   hook.position.set(0, frameH / 2 + 0.04, 0);
   group.add(hook);
@@ -323,8 +376,12 @@ function createSingleFrameMesh(texture, title, index) {
  * - 'GALLERY': Open 5 fingers -> all photos spread cleanly across the screen
  * - 'ZOOMED': Index + thumb open -> nearest photo glides forward to fill focus
  */
-export function createPhotoFrameManager(scene, treeGroup, camera) {
-  const frames = [];
+export function createPhotoFrameManager(
+  scene: THREE.Scene,
+  treeGroup: THREE.Group,
+  camera: THREE.PerspectiveCamera
+): PhotoFrameManager {
+  const frames: PhotoFrameItem[] = [];
   const tempMatrix = new THREE.Matrix4();
   const tempPos = new THREE.Vector3();
   const tempQuat = new THREE.Quaternion();
@@ -337,15 +394,15 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
   const targetQuat = new THREE.Quaternion();
   const lookMatrix = new THREE.Matrix4();
 
-  // Subtle spotlight that highlights the zoomed photo
   const zoomLight = new THREE.PointLight(0xfff1cc, 0, 8, 1.4);
   scene.add(zoomLight);
 
   let zoomedIndex = -1;
   let nearestIndex = 0;
 
-  function computeTreeAnchors(count) {
-    // Distribute frames around the tree in a balanced spiral from lower-mid to upper-mid tiers
+  function computeTreeAnchors(
+    count: number
+  ): Array<{ pos: THREE.Vector3; quat: THREE.Quaternion }> {
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     return Array.from({ length: count }, (_, i) => {
       const t = (i + 0.5) / count;
@@ -353,18 +410,24 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
       const radius = 2.42 * (1 - ((y - 1.2) / 5.2) * 0.84) + 0.22;
       const angle = i * goldenAngle * 1.45 + 0.4;
 
-      const pos = new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      const pos = new THREE.Vector3(
+        Math.cos(angle) * radius,
+        y,
+        Math.sin(angle) * radius
+      );
 
-      // Face outward from tree center, tilted slightly upward toward viewer
       const dummy = new THREE.Object3D();
       dummy.position.copy(pos);
-      dummy.lookAt(Math.cos(angle) * (radius + 3), y + 0.35, Math.sin(angle) * (radius + 3));
+      dummy.lookAt(
+        Math.cos(angle) * (radius + 3),
+        y + 0.35,
+        Math.sin(angle) * (radius + 3)
+      );
       return { pos, quat: dummy.quaternion.clone() };
     });
   }
 
-  function rebuildFrames(items) {
-    // Clean previous frames
+  function rebuildFrames(items: FrameItemInput[]): void {
     frames.forEach((f) => {
       scene.remove(f.group);
     });
@@ -377,9 +440,10 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
       frame.treeLocalPos.copy(anchors[i].pos);
       frame.treeLocalQuat.copy(anchors[i].quat);
 
-      // Start directly at tree world position
       treeGroup.updateMatrixWorld(true);
-      const worldPos = frame.treeLocalPos.clone().applyMatrix4(treeGroup.matrixWorld);
+      const worldPos = frame.treeLocalPos
+        .clone()
+        .applyMatrix4(treeGroup.matrixWorld);
       const worldQuat = new THREE.Quaternion();
       treeGroup.getWorldQuaternion(worldQuat);
       worldQuat.multiply(frame.treeLocalQuat);
@@ -391,24 +455,22 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     });
   }
 
-  // Initialize with 10 illustrated holiday cards
-  const initialItems = DEFAULT_MEMORIES.map((mem, idx) => ({
+  const initialItems: FrameItemInput[] = DEFAULT_MEMORIES.map((mem, idx) => ({
     title: mem.title,
     texture: createFestiveCardTexture(mem, idx),
   }));
   rebuildFrames(initialItems);
 
-  /**
-   * Loads user-selected image files into the frames on the tree.
-   */
-  async function loadUserPhotos(fileList) {
-    const validFiles = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+  async function loadUserPhotos(fileList: FileList): Promise<number> {
+    const validFiles = Array.from(fileList).filter((f) =>
+      f.type.startsWith('image/')
+    );
     if (!validFiles.length) return 0;
 
     const loaded = await Promise.all(
       validFiles.map(
         (file, idx) =>
-          new Promise((resolve) => {
+          new Promise<FrameItemInput | null>((resolve) => {
             const url = URL.createObjectURL(file);
             const img = new Image();
             img.onload = () => {
@@ -417,17 +479,19 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
               canvas.height = 640;
               const ctx = canvas.getContext('2d');
 
-              // Cover crop into portrait 4:5 frame
-              const scale = Math.max(512 / img.width, 640 / img.height);
-              const w = img.width * scale;
-              const h = img.height * scale;
-              ctx.drawImage(img, (512 - w) / 2, (640 - h) / 2, w, h);
+              if (ctx) {
+                const scale = Math.max(512 / img.width, 640 / img.height);
+                const w = img.width * scale;
+                const h = img.height * scale;
+                ctx.drawImage(img, (512 - w) / 2, (640 - h) / 2, w, h);
+              }
 
               URL.revokeObjectURL(url);
               const tex = new THREE.CanvasTexture(canvas);
               tex.colorSpace = THREE.SRGBColorSpace;
               tex.anisotropy = 4;
-              const cleanName = file.name.replace(/\.[^.]+$/, '') || `Ảnh #${idx + 1}`;
+              const cleanName =
+                file.name.replace(/\.[^.]+$/, '') || `Ảnh #${idx + 1}`;
               resolve({ title: cleanName, texture: tex });
             };
             img.onerror = () => {
@@ -439,13 +503,17 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
       )
     );
 
-    const newItems = loaded.filter(Boolean);
+    const newItems = loaded.filter(
+      (item): item is FrameItemInput => item !== null
+    );
     if (!newItems.length) return 0;
 
-    // Keep at least 6 frames on the tree by filling remaining slots with festive cards if user picks fewer
-    const combined = [...newItems];
+    const combined: FrameItemInput[] = [...newItems];
     let padIdx = 0;
-    while (combined.length < Math.min(8, DEFAULT_MEMORIES.length) && padIdx < DEFAULT_MEMORIES.length) {
+    while (
+      combined.length < Math.min(8, DEFAULT_MEMORIES.length) &&
+      padIdx < DEFAULT_MEMORIES.length
+    ) {
       combined.push({
         title: DEFAULT_MEMORIES[padIdx].title,
         texture: createFestiveCardTexture(DEFAULT_MEMORIES[padIdx], padIdx),
@@ -458,10 +526,7 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     return newItems.length;
   }
 
-  /**
-   * Finds which frame is currently closest to the camera.
-   */
-  function findNearestFrameIndex() {
+  function findNearestFrameIndex(): number {
     let bestIdx = 0;
     let bestDist = Infinity;
     for (let i = 0; i < frames.length; i++) {
@@ -474,30 +539,27 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     return bestIdx;
   }
 
-  function openNearestPhoto() {
+  function openNearestPhoto(): PhotoFrameItem | undefined {
     if (zoomedIndex !== -1) return frames[zoomedIndex];
     zoomedIndex = findNearestFrameIndex();
     return frames[zoomedIndex];
   }
 
-  function closeZoomedPhoto() {
+  function closeZoomedPhoto(): void {
     zoomedIndex = -1;
   }
 
-  function getStatus() {
+  function getStatus(): PhotoFrameStatus {
     return {
       total: frames.length,
       nearestIndex,
       nearestTitle: frames[nearestIndex]?.title ?? '',
       zoomedIndex,
-      zoomedTitle: zoomedIndex >= 0 ? frames[zoomedIndex]?.title ?? '' : null,
+      zoomedTitle: zoomedIndex >= 0 ? (frames[zoomedIndex]?.title ?? '') : null,
     };
   }
 
-  /**
-   * Updates all frame positions, orientations, scales, and nearest highlight smoothly every frame.
-   */
-  function update(dt, elapsed, baseMode) {
+  function update(dt: number, elapsed: number, baseMode: BaseMode): void {
     if (!frames.length) return;
 
     treeGroup.updateMatrixWorld(true);
@@ -507,7 +569,6 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     camRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
     camUp.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
 
-    // Determine nearest frame when not zoomed
     if (zoomedIndex === -1) {
       nearestIndex = findNearestFrameIndex();
     }
@@ -516,13 +577,16 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     const cols = total <= 4 ? total : Math.ceil(total / 2);
     const rows = Math.ceil(total / cols);
 
-    // Responsive gallery sizing so all photos fit comfortably inside the screen
     const galleryDist = 6.8;
-    const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * galleryDist;
+    const visibleHeight =
+      2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * galleryDist;
     const visibleWidth = visibleHeight * camera.aspect;
     const spacingX = Math.min(2.1, (visibleWidth * 0.78) / Math.max(1, cols));
     const spacingY = Math.min(2.35, (visibleHeight * 0.72) / Math.max(1, rows));
-    const galleryScale = Math.min(1.55, Math.max(0.95, Math.min(spacingX / 0.92, spacingY / 1.15)));
+    const galleryScale = Math.min(
+      1.55,
+      Math.max(0.95, Math.min(spacingX / 0.92, spacingY / 1.15))
+    );
 
     const lerpAlpha = 1 - Math.exp(-7.5 * dt);
 
@@ -530,7 +594,6 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
       let desiredScale = 1.0;
 
       if (i === zoomedIndex) {
-        // ZOOMED state: bring nearest photo right in front of the camera
         const zoomDist = 3.05;
         targetPos.copy(camera.position).addScaledVector(camForward, zoomDist);
         targetPos.y += Math.sin(elapsed * 1.8) * 0.025;
@@ -539,17 +602,23 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
         targetQuat.setFromRotationMatrix(lookMatrix);
         desiredScale = 2.05;
 
-        zoomLight.position.copy(camera.position).addScaledVector(camForward, 1.3);
-        zoomLight.intensity = THREE.MathUtils.lerp(zoomLight.intensity, 3.2, lerpAlpha);
+        zoomLight.position
+          .copy(camera.position)
+          .addScaledVector(camForward, 1.3);
+        zoomLight.intensity = THREE.MathUtils.lerp(
+          zoomLight.intensity,
+          3.2,
+          lerpAlpha
+        );
       } else if (baseMode === 'GALLERY') {
-        // GALLERY state (5 fingers spread): display every photo across the screen
         const row = Math.floor(i / cols);
         const col = i % cols;
         const itemsInThisRow = row === rows - 1 ? total - row * cols : cols;
 
         const offsetX = (col - (itemsInThisRow - 1) / 2) * spacingX;
         const offsetY = ((rows - 1) / 2 - row) * spacingY;
-        const arcZ = -Math.abs(offsetX) * 0.14 + Math.sin(elapsed * 1.5 + i * 0.7) * 0.06;
+        const arcZ =
+          -Math.abs(offsetX) * 0.14 + Math.sin(elapsed * 1.5 + i * 0.7) * 0.06;
 
         targetPos
           .copy(camera.position)
@@ -561,7 +630,6 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
         targetQuat.setFromRotationMatrix(lookMatrix);
         desiredScale = galleryScale;
       } else {
-        // NORMAL state: anchor onto the Christmas tree branches
         tempMatrix.makeRotationFromQuaternion(frame.treeLocalQuat);
         tempMatrix.setPosition(frame.treeLocalPos);
         tempMatrix.premultiply(treeGroup.matrixWorld);
@@ -575,12 +643,21 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
 
       frame.group.position.lerp(targetPos, lerpAlpha);
       frame.group.quaternion.slerp(targetQuat, lerpAlpha);
-      frame.currentScale = THREE.MathUtils.lerp(frame.currentScale, desiredScale, lerpAlpha);
+      frame.currentScale = THREE.MathUtils.lerp(
+        frame.currentScale,
+        desiredScale,
+        lerpAlpha
+      );
       frame.group.scale.setScalar(frame.currentScale);
 
-      // Highlight nearest candidate or zoomed frame with warm golden emissive rim
-      const isHighlighted = i === zoomedIndex || (zoomedIndex === -1 && i === nearestIndex);
-      const targetEmissive = i === zoomedIndex ? 0.95 : isHighlighted ? 0.55 + Math.sin(elapsed * 4) * 0.2 : 0.18;
+      const isHighlighted =
+        i === zoomedIndex || (zoomedIndex === -1 && i === nearestIndex);
+      const targetEmissive =
+        i === zoomedIndex
+          ? 0.95
+          : isHighlighted
+          ? 0.55 + Math.sin(elapsed * 4) * 0.2
+          : 0.18;
       frame.outerMat.emissiveIntensity = THREE.MathUtils.lerp(
         frame.outerMat.emissiveIntensity,
         targetEmissive,
@@ -590,7 +667,11 @@ export function createPhotoFrameManager(scene, treeGroup, camera) {
     });
 
     if (zoomedIndex === -1) {
-      zoomLight.intensity = THREE.MathUtils.lerp(zoomLight.intensity, 0, lerpAlpha);
+      zoomLight.intensity = THREE.MathUtils.lerp(
+        zoomLight.intensity,
+        0,
+        lerpAlpha
+      );
     }
   }
 

@@ -1,7 +1,9 @@
 # Dependencies
 node_modules/
 
-# Vite / Build outputs
+# Next.js / Build outputs
+.next/
+out/
 dist/
 dist-ssr/
 *.local
