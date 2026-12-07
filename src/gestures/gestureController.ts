@@ -23,6 +23,7 @@ export interface GestureController {
   triggerPinchOpen: () => void;
   triggerPinchClose: () => void;
   triggerWave: (dir: number) => void;
+  setPinchOpenState: (isOpen: boolean) => void;
   dispose: () => void;
 }
 
@@ -353,6 +354,9 @@ export function createGestureController(
     triggerPinchOpen: () => triggerPinchOpen('Nút bấm'),
     triggerPinchClose: () => triggerPinchClose('Nút bấm'),
     triggerWave: (dir: number) => triggerWave(dir, 'Nút bấm'),
+    setPinchOpenState: (isOpen: boolean) => {
+      pinchOpenState = isOpen;
+    },
     dispose: () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);

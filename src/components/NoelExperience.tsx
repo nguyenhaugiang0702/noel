@@ -124,6 +124,89 @@ export default function NoelExperience() {
     const clock = new THREE.Clock();
     let rafId = 0;
 
+    // Pointer tap/click on 3D photo frames (works with both touch on mobile and mouse click)
+    const domEl = christmas.renderer.domElement;
+    let pointerDownInfo: { x: number; y: number; id: number } | null = null;
+
+    function toNdc(clientX: number, clientY: number): { x: number; y: number } {
+      const rect = domEl.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / rect.width) * 2 - 1,
+        y: -((clientY - rect.top) / rect.height) * 2 + 1,
+      };
+    }
+
+    function handlePointerDown(e: PointerEvent): void {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      pointerDownInfo = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    }
+
+    function handlePointerUp(e: PointerEvent): void {
+      if (!pointerDownInfo || pointerDownInfo.id !== e.pointerId) return;
+      const moved = Math.hypot(
+        e.clientX - pointerDownInfo.x,
+        e.clientY - pointerDownInfo.y
+      );
+      pointerDownInfo = null;
+
+      // Ignore drag gestures used for OrbitControls rotation
+      if (moved > 8) return;
+
+      const ndc = toNdc(e.clientX, e.clientY);
+      const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
+      const currentStatus = photoManager.getStatus();
+      const currentlyZoomed = currentStatus.zoomedIndex;
+
+      if (currentlyZoomed !== -1) {
+        if (baseMode === 'GALLERY' && hitIndex !== -1 && hitIndex !== currentlyZoomed) {
+          const opened = photoManager.openPhotoByIndex(hitIndex);
+          if (opened) {
+            gestureController.setPinchOpenState(true);
+            chime.playPinchOpen();
+            handViz.setPose('PINCH_OPEN', 0);
+            setHandPoseLabel(POSE_LABELS.PINCH_OPEN);
+            setActiveBtn('btn-pinch-open');
+            setStatusText(`[Chạm ảnh] Mở ảnh #${hitIndex + 1} — ${opened.title}`);
+          }
+          return;
+        }
+
+        if (hitIndex !== currentlyZoomed) {
+          photoManager.closeZoomedPhoto();
+          gestureController.setPinchOpenState(false);
+          chime.playPinchClose();
+          handViz.setPose('PINCH_CLOSE', 0);
+          setHandPoseLabel(POSE_LABELS.PINCH_CLOSE);
+          setActiveBtn('btn-pinch-close');
+          setStatusText('[Chạm ra ngoài] Đóng ảnh');
+        }
+        return;
+      }
+
+      if (hitIndex !== -1) {
+        const opened = photoManager.openPhotoByIndex(hitIndex);
+        if (opened) {
+          gestureController.setPinchOpenState(true);
+          chime.playPinchOpen();
+          handViz.setPose('PINCH_OPEN', 0);
+          setHandPoseLabel(POSE_LABELS.PINCH_OPEN);
+          setActiveBtn('btn-pinch-open');
+          setStatusText(`[Chạm ảnh] Mở ảnh #${hitIndex + 1} — ${opened.title}`);
+        }
+      }
+    }
+
+    function handlePointerMove(e: PointerEvent): void {
+      if (e.pointerType !== 'mouse') return;
+      const ndc = toNdc(e.clientX, e.clientY);
+      const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
+      domEl.style.cursor = hitIndex !== -1 ? 'pointer' : 'grab';
+    }
+
+    domEl.addEventListener('pointerdown', handlePointerDown);
+    domEl.addEventListener('pointerup', handlePointerUp);
+    domEl.addEventListener('pointermove', handlePointerMove);
+
     function animate() {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
@@ -163,6 +246,9 @@ export default function NoelExperience() {
 
     return () => {
       cancelAnimationFrame(rafId);
+      domEl.removeEventListener('pointerdown', handlePointerDown);
+      domEl.removeEventListener('pointerup', handlePointerUp);
+      domEl.removeEventListener('pointermove', handlePointerMove);
       gestureController.dispose();
       christmas.dispose();
       gestureCtrlRef.current = null;

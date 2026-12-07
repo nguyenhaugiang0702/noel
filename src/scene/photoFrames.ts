@@ -13,7 +13,9 @@ export interface PhotoFrameStatus {
 export interface PhotoFrameManager {
   update: (dt: number, elapsed: number, baseMode: BaseMode) => void;
   openNearestPhoto: () => PhotoFrameItem | undefined;
+  openPhotoByIndex: (index: number) => PhotoFrameItem | undefined;
   closeZoomedPhoto: () => void;
+  pickFrameAtNdc: (ndcX: number, ndcY: number) => number;
   loadUserPhotos: (fileList: FileList) => Promise<number>;
   getStatus: () => PhotoFrameStatus;
 }
@@ -411,6 +413,8 @@ export function createPhotoFrameManager(
   const targetPos = new THREE.Vector3();
   const targetQuat = new THREE.Quaternion();
   const lookMatrix = new THREE.Matrix4();
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
 
   const zoomLight = new THREE.PointLight(0xfff1cc, 0, 8, 1.4);
   scene.add(zoomLight);
@@ -579,8 +583,35 @@ export function createPhotoFrameManager(
     return frames[zoomedIndex];
   }
 
+  function openPhotoByIndex(index: number): PhotoFrameItem | undefined {
+    if (index < 0 || index >= frames.length) return undefined;
+    zoomedIndex = index;
+    return frames[zoomedIndex];
+  }
+
   function closeZoomedPhoto(): void {
     zoomedIndex = -1;
+  }
+
+  /**
+   * Raycasts against all 3D photo frames at normalized device coordinates (-1..1).
+   * Returns the matched frame index, or -1 if the user clicked outside all frames.
+   */
+  function pickFrameAtNdc(ndcX: number, ndcY: number): number {
+    if (!frames.length) return -1;
+    pointerNdc.set(ndcX, ndcY);
+    raycaster.setFromCamera(pointerNdc, camera);
+    const groups = frames.map((f) => f.group);
+    const hits = raycaster.intersectObjects(groups, true);
+    if (!hits.length) return -1;
+
+    let obj: THREE.Object3D | null = hits[0].object;
+    while (obj) {
+      const idx = frames.findIndex((f) => f.group === obj);
+      if (idx !== -1) return idx;
+      obj = obj.parent;
+    }
+    return -1;
   }
 
   function getStatus(): PhotoFrameStatus {
@@ -731,7 +762,9 @@ export function createPhotoFrameManager(
   return {
     update,
     openNearestPhoto,
+    openPhotoByIndex,
     closeZoomedPhoto,
+    pickFrameAtNdc,
     loadUserPhotos,
     getStatus,
   };
