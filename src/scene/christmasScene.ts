@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  type SnowmanProgressStatus,
+  createSnowmanBuilder,
+} from './snowmanBuilder';
 
 export interface ChristmasSceneHandle {
   scene: THREE.Scene;
@@ -8,6 +12,7 @@ export interface ChristmasSceneHandle {
   controls: OrbitControls;
   treeGroup: THREE.Group;
   updateEnvironment: (elapsed: number, dt: number) => void;
+  getSnowmanStatus: () => SnowmanProgressStatus;
   dispose: () => void;
 }
 
@@ -192,114 +197,13 @@ function createGiftBox(
   return group;
 }
 
-function createSnowman(): THREE.Group {
-  const group = new THREE.Group();
-  const snowMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f8ff,
-    roughness: 0.78,
-    metalness: 0.04,
-  });
-
-  const bottom = new THREE.Mesh(new THREE.SphereGeometry(0.65, 24, 20), snowMat);
-  bottom.position.y = 0.55;
-  bottom.castShadow = true;
-  bottom.receiveShadow = true;
-  group.add(bottom);
-
-  const middle = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 20), snowMat);
-  middle.position.y = 1.42;
-  middle.castShadow = true;
-  group.add(middle);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 20), snowMat);
-  head.position.y = 2.04;
-  head.castShadow = true;
-  group.add(head);
-
-  const scarfMat = new THREE.MeshStandardMaterial({
-    color: 0xd92638,
-    roughness: 0.7,
-  });
-  const scarfRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.31, 0.07, 10, 24),
-    scarfMat
+function getGroundHeight(x: number, z: number): number {
+  const dist = Math.hypot(x, z);
+  if (dist <= 3.2) return 0;
+  return (
+    Math.sin(x * 0.35) * Math.cos(z * 0.35) * 0.25 +
+    Math.max(0, dist - 14) * 0.04
   );
-  scarfRing.position.y = 1.78;
-  scarfRing.rotation.x = Math.PI / 2;
-  group.add(scarfRing);
-
-  const scarfTail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.42, 0.06),
-    scarfMat
-  );
-  scarfTail.position.set(0.22, 1.56, 0.24);
-  scarfTail.rotation.set(0.2, 0, -0.25);
-  group.add(scarfTail);
-
-  const carrotMat = new THREE.MeshStandardMaterial({
-    color: 0xff7b24,
-    roughness: 0.55,
-  });
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 12), carrotMat);
-  nose.position.set(0, 2.03, 0.42);
-  nose.rotation.x = Math.PI / 2;
-  group.add(nose);
-
-  const coalMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1e28,
-    roughness: 0.6,
-  });
-  for (const xOff of [-0.11, 0.11]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), coalMat);
-    eye.position.set(xOff, 2.13, 0.28);
-    group.add(eye);
-  }
-  for (const yOff of [1.28, 1.46, 1.62]) {
-    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), coalMat);
-    btn.position.set(0, yOff, 0.43);
-    group.add(btn);
-  }
-
-  const hatMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2230,
-    roughness: 0.5,
-  });
-  const brim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.38, 0.04, 20),
-    hatMat
-  );
-  brim.position.y = 2.31;
-  group.add(brim);
-
-  const crown = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.26, 0.36, 20),
-    hatMat
-  );
-  crown.position.y = 2.51;
-  group.add(crown);
-
-  const hatBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.265, 0.265, 0.06, 20),
-    scarfMat
-  );
-  hatBand.position.y = 2.36;
-  group.add(hatBand);
-
-  const twigMat = new THREE.MeshStandardMaterial({
-    color: 0x5c3d28,
-    roughness: 0.9,
-  });
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.035, 0.72, 8),
-      twigMat
-    );
-    arm.position.set(side * 0.62, 1.54, 0);
-    arm.rotation.z = side * -0.92;
-    group.add(arm);
-  }
-
-  return group;
 }
 
 function createLampPost(): THREE.Group {
@@ -501,13 +405,7 @@ export function createChristmasScene(
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
-    const dist = Math.hypot(x, z);
-    if (dist > 3.2) {
-      const wave =
-        Math.sin(x * 0.35) * Math.cos(z * 0.35) * 0.25 +
-        Math.max(0, dist - 14) * 0.04;
-      posAttr.setY(i, wave);
-    }
+    posAttr.setY(i, getGroundHeight(x, z));
   }
   groundGeo.computeVertexNormals();
   const groundMat = new THREE.MeshStandardMaterial({
@@ -685,11 +583,6 @@ export function createChristmasScene(
     treeGroup.add(gift);
   });
 
-  const snowman = createSnowman();
-  snowman.position.set(-4.3, 0, 2.3);
-  snowman.rotation.y = 0.58;
-  scene.add(snowman);
-
   const lampLeft = createLampPost();
   lampLeft.position.set(-4.8, 0, -2.5);
   scene.add(lampLeft);
@@ -756,6 +649,8 @@ export function createChristmasScene(
   );
   scene.add(snowSystem);
 
+  const snowmanBuilder = createSnowmanBuilder(scene, getGroundHeight, snowTex);
+
   function updateEnvironment(elapsed: number, dt: number): void {
     for (let i = 0; i < fairyLights.length; i++) {
       const fl = fairyLights[i];
@@ -767,13 +662,44 @@ export function createChristmasScene(
     const starScale = 3.1 + Math.sin(elapsed * 2.4) * 0.35;
     treeStar.halo.scale.set(starScale, starScale, 1);
 
-    snowman.rotation.z = Math.sin(elapsed * 1.2) * 0.025;
+    snowmanBuilder.update(elapsed, dt);
+    const snowTarget = snowmanBuilder.getActiveBuildTarget();
 
     const pos = snowGeo.attributes.position.array as Float32Array;
     for (let i = 0; i < snowCount; i++) {
       const idx = i * 3;
-      pos[idx + 1] -= snowSpeeds[i] * dt;
-      pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
+      const isStreamFlake = snowTarget !== null && i % 6 === 0;
+
+      if (isStreamFlake && snowTarget) {
+        const dx = snowTarget.x - pos[idx];
+        const dz = snowTarget.z - pos[idx + 2];
+        const horizDist = Math.hypot(dx, dz);
+
+        if (horizDist < 15 && pos[idx + 1] > snowTarget.y - 0.15) {
+          const invDist = 1 / Math.max(0.25, horizDist);
+          const pull = (1.35 + (1 - Math.min(1, horizDist / 15)) * 2.1) * snowTarget.strength;
+          const swirl = 1.45 * snowTarget.strength;
+          pos[idx] += (dx * invDist * pull - dz * invDist * swirl) * dt;
+          pos[idx + 2] += (dz * invDist * pull + dx * invDist * swirl) * dt;
+          pos[idx + 1] -= (snowSpeeds[i] * 1.35 + 0.55) * dt;
+
+          if (horizDist < 0.42 && pos[idx + 1] <= snowTarget.y + 0.6) {
+            const angle = Math.random() * Math.PI * 2;
+            const spawnR = 2.0 + Math.random() * 8.5;
+            pos[idx] = snowTarget.x + Math.cos(angle) * spawnR;
+            pos[idx + 1] = 13.5 + Math.random() * 5.0;
+            pos[idx + 2] = snowTarget.z + Math.sin(angle) * spawnR;
+            continue;
+          }
+        } else {
+          pos[idx + 1] -= snowSpeeds[i] * dt;
+          pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
+        }
+      } else {
+        pos[idx + 1] -= snowSpeeds[i] * dt;
+        pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
+      }
+
       if (pos[idx + 1] < 0) {
         pos[idx + 1] = 17.5;
         pos[idx] = (Math.random() - 0.5) * 32;
@@ -801,8 +727,10 @@ export function createChristmasScene(
     controls,
     treeGroup,
     updateEnvironment,
+    getSnowmanStatus: snowmanBuilder.getStatus,
     dispose: () => {
       window.removeEventListener('resize', handleResize);
+      snowmanBuilder.dispose();
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

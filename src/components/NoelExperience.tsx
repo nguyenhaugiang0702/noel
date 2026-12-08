@@ -42,6 +42,7 @@ export default function NoelExperience() {
   const photoMgrRef = useRef<PhotoFrameManager | null>(null);
   const chimeRef = useRef<ChristmasChime | null>(null);
   const lastNearestTextRef = useRef('');
+  const lastSnowmanTextRef = useRef('');
 
   const [mode, setMode] = useState<GestureInputMode>('simulator');
   const [statusText, setStatusText] = useState(
@@ -49,6 +50,9 @@ export default function NoelExperience() {
   );
   const [nearestInfo, setNearestInfo] = useState(
     'Ảnh gần nhất: #1 — Đêm Giáng Sinh An Lành'
+  );
+  const [snowmanInfo, setSnowmanInfo] = useState(
+    '⛄ Tuyết đang rơi nhẹ... sắp gom thành người tuyết'
   );
   const [handPoseLabel, setHandPoseLabel] = useState('Sẵn sàng');
   const [activeBtn, setActiveBtn] = useState('');
@@ -238,6 +242,29 @@ export default function NoelExperience() {
         setNearestInfo(nextInfo);
       }
 
+      const smStatus = christmas.getSnowmanStatus();
+      let nextSnowmanInfo: string;
+      if (smStatus.builtCount >= smStatus.totalCount) {
+        nextSnowmanInfo = `⛄ Đã tạo hoàn thiện ${smStatus.builtCount}/${smStatus.totalCount} người tuyết từ tuyết rơi`;
+      } else if (smStatus.activeSnowmanIndex !== -1) {
+        const pct = Math.min(
+          99,
+          Math.floor((smStatus.activeProgress * 100) / 5) * 5
+        );
+        nextSnowmanInfo = `⛄ Người tuyết #${smStatus.activeSnowmanIndex + 1}/${smStatus.totalCount} (${pct}%) — ${smStatus.activeStageLabel}`;
+      } else if (!smStatus.isOnline) {
+        nextSnowmanInfo = `⛄ Đang tạm dừng tạo người tuyết (${smStatus.builtCount}/${smStatus.totalCount}) — Offline`;
+      } else if (smStatus.builtCount === 0) {
+        nextSnowmanInfo = '⛄ Tuyết đang rơi nhẹ... sắp gom thành người tuyết';
+      } else {
+        nextSnowmanInfo = `⛄ Đã hoàn thiện ${smStatus.builtCount}/${smStatus.totalCount} người tuyết — tuyết đang tích tụ tiếp...`;
+      }
+
+      if (nextSnowmanInfo !== lastSnowmanTextRef.current) {
+        lastSnowmanTextRef.current = nextSnowmanInfo;
+        setSnowmanInfo(nextSnowmanInfo);
+      }
+
       christmas.controls.update();
       christmas.renderer.render(christmas.scene, christmas.camera);
     }
@@ -300,6 +327,7 @@ export default function NoelExperience() {
           </div>
           <p className="status-line">{statusText}</p>
           <p className="nearest-line">{nearestInfo}</p>
+          <p className="snowman-line">{snowmanInfo}</p>
         </div>
 
         <div className="action-bar">

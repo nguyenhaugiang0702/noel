@@ -104,6 +104,13 @@ body {
   opacity: 0.92;
 }
 
+.snowman-line {
+  font-size: 0.76rem;
+  color: #bce4ff;
+  margin-top: 3px;
+  opacity: 0.94;
+}
+
 .action-bar {
   pointer-events: auto;
   display: flex;
@@ -355,7 +362,8 @@ kbd {
     font-size: 0.96rem;
   }
   .status-line,
-  .nearest-line {
+  .nearest-line,
+  .snowman-line {
     font-size: 0.75rem;
   }
   .btn {
