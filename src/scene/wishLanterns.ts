@@ -155,7 +155,7 @@ export function createWishLanternManager(
   const coreGeoA = new THREE.OctahedronGeometry(0.155, 0);
   const coreGeoB = new THREE.OctahedronGeometry(0.12, 0);
   const ringGeo = new THREE.TorusGeometry(0.245, 0.015, 8, 28);
-  const hitGeo = new THREE.SphereGeometry(0.46, 10, 10);
+  const hitGeo = new THREE.SphereGeometry(0.62, 10, 10);
   const hitMat = new THREE.MeshBasicMaterial({
     transparent: true,
     opacity: 0,

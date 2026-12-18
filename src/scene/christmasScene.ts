@@ -310,29 +310,42 @@ function createMiniPine(scale = 1): THREE.Group {
   return group;
 }
 
+function isMobileViewport(width: number, height: number): boolean {
+  const aspect = width / Math.max(1, height);
+  const coarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  return width <= 768 || aspect < 0.85 || (coarsePointer && aspect < 1.15);
+}
+
 /**
  * Initializes the complete Three.js Christmas scene and returns animation/control handles.
  */
 export function createChristmasScene(
   container: HTMLElement
 ): ChristmasSceneHandle {
+  const initW = Math.max(1, container.clientWidth);
+  const initH = Math.max(1, container.clientHeight);
+  const mobileInit = isMobileViewport(initW, initH);
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x061024);
-  scene.fog = new THREE.FogExp2(0x071228, 0.028);
+  const fog = new THREE.FogExp2(0x071228, mobileInit ? 0.019 : 0.028);
+  scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(
-    48,
-    container.clientWidth / container.clientHeight,
+    mobileInit ? 54 : 48,
+    initW / initH,
     0.1,
-    160
+    180
   );
-  camera.position.set(0, 4.1, 11.8);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setSize(initW, initH);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -343,10 +356,19 @@ export function createChristmasScene(
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.target.set(0, 3.2, 0);
   controls.minDistance = 5.5;
-  controls.maxDistance = 22;
+  controls.maxDistance = mobileInit ? 24 : 22;
   controls.maxPolarAngle = Math.PI * 0.49;
+
+  if (mobileInit) {
+    // Open at maximum zoom-out distance on phones so tree, 3 snowmen & wish stars fit cleanly
+    controls.target.set(0, 3.05, 0);
+    camera.position.set(0, 5.55, 23.85);
+  } else {
+    controls.target.set(0, 3.2, 0);
+    camera.position.set(0, 4.1, 11.8);
+  }
+  controls.update();
 
   const hemiLight = new THREE.HemisphereLight(0x7ca7ff, 0x1b2738, 0.72);
   scene.add(hemiLight);
@@ -709,12 +731,32 @@ export function createChristmasScene(
     snowGeo.attributes.position.needsUpdate = true;
   }
 
+  let wasMobile = mobileInit;
+
   function handleResize(): void {
     const w = container.clientWidth;
     const h = container.clientHeight;
     if (!w || !h) return;
+
+    const nowMobile = isMobileViewport(w, h);
     camera.aspect = w / h;
+    camera.fov = nowMobile ? 54 : 48;
     camera.updateProjectionMatrix();
+    controls.maxDistance = nowMobile ? 24 : 22;
+    fog.density = nowMobile ? 0.019 : 0.028;
+
+    if (nowMobile !== wasMobile) {
+      wasMobile = nowMobile;
+      if (nowMobile) {
+        controls.target.set(0, 3.05, 0);
+        camera.position.set(0, 5.55, 23.85);
+      } else {
+        controls.target.set(0, 3.2, 0);
+        camera.position.set(0, 4.1, 11.8);
+      }
+      controls.update();
+    }
+
     renderer.setSize(w, h);
   }
 
