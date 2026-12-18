@@ -52,6 +52,44 @@ function buildShareUrl(path: string): string {
   return `${window.location.origin}${path}`;
 }
 
+let busyCursorRefCount = 0;
+
+/**
+ * Sets global wait/loading cursor while a modal is submitting or processing.
+ */
+function useBusyCursor(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') return;
+    busyCursorRefCount += 1;
+    document.documentElement.classList.add('is-cursor-busy');
+    document.body.classList.add('is-cursor-busy');
+    return () => {
+      busyCursorRefCount = Math.max(0, busyCursorRefCount - 1);
+      if (busyCursorRefCount === 0) {
+        document.documentElement.classList.remove('is-cursor-busy');
+        document.body.classList.remove('is-cursor-busy');
+      }
+    };
+  }, [active]);
+}
+
+function ModalBusyOverlay({ label }: { label: string }) {
+  return (
+    <div
+      className="modal-busy-shield"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="modal-busy-pill glass">
+        <span className="modal-busy-spinner" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 interface AutoGrowTextareaProps
   extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   value: string;
@@ -188,10 +226,7 @@ function UnlockDateTimeModal({
   return createPortal(
     <div
       className="photo-lightbox-backdrop noel-calendar-modal-backdrop"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div
         className="noel-calendar-modal-card glass"
@@ -386,10 +421,7 @@ function PhotoUploadGrid({
         createPortal(
           <div
             className="photo-lightbox-backdrop"
-            onClick={(e) => {
-              e.stopPropagation();
-              setPreviewIdx(null);
-            }}
+            onClick={(e) => e.stopPropagation()}
           >
             <div
               className="photo-lightbox-card glass"
@@ -479,8 +511,16 @@ export function WishComposerModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useBusyCursor(submitting);
+
+  function handleSafeClose(): void {
+    if (submitting) return;
+    onClose();
+  }
+
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
+    if (submitting) return;
     setError('');
 
     const cleanAuthor = authorName.trim();
@@ -552,11 +592,12 @@ export function WishComposerModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${submitting ? 'is-busy' : ''}`}>
       <div
         className="modal-card glass"
         role="dialog"
         aria-modal="true"
+        aria-busy={submitting}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -571,7 +612,8 @@ export function WishComposerModal({
             type="button"
             className="modal-close"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={handleSafeClose}
           >
             ✕
           </button>
@@ -585,86 +627,101 @@ export function WishComposerModal({
         )}
 
         <form className="modal-form" onSubmit={handleSubmit}>
-          <div className="form-row-2">
+          <fieldset className="modal-fieldset" disabled={submitting}>
+            <div className="form-row-2">
+              <label className="field">
+                <span>Từ bạn *</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="VD: Minh"
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  required
+                />
+              </label>
+
+              <label className="field">
+                <span>Gửi đến (tuỳ chọn)</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="VD: Lan ❤️"
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                />
+              </label>
+            </div>
+
             <label className="field">
-              <span>Từ bạn *</span>
-              <input
-                type="text"
-                maxLength={40}
-                placeholder="VD: Minh"
-                value={authorName}
-                onChange={(e) => setAuthorName(e.target.value)}
+              <span>
+                Lời chúc / Điều ước * ({message.length}/
+                {WISH_TEXT_LIMITS.publicMessageMax})
+              </span>
+              <AutoGrowTextarea
+                rows={3}
+                maxLength={WISH_TEXT_LIMITS.publicMessageMax}
+                placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
                 required
               />
             </label>
 
-            <label className="field">
-              <span>Gửi đến (tuỳ chọn)</span>
-              <input
-                type="text"
-                maxLength={40}
-                placeholder="VD: Lan ❤️"
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <label className="field">
-            <span>
-              Lời chúc / Điều ước * ({message.length}/
-              {WISH_TEXT_LIMITS.publicMessageMax})
-            </span>
-            <AutoGrowTextarea
-              rows={3}
-              maxLength={WISH_TEXT_LIMITS.publicMessageMax}
-              placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              required
-            />
-          </label>
-
-          <div className="field">
-            <span>Chọn màu ngôi sao phát sáng</span>
-            <div className="color-picker-row">
-              {STAR_COLOR_LIST.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
-                  onClick={() => setStarColor(c.id)}
-                  title={c.label}
-                >
-                  <span
-                    className="color-dot"
-                    style={{
-                      background: c.hex,
-                      boxShadow: `0 0 12px ${c.glowHex}`,
-                    }}
-                  />
-                  <span>{c.label}</span>
-                </button>
-              ))}
+            <div className="field">
+              <span>Chọn màu ngôi sao phát sáng</span>
+              <div className="color-picker-row">
+                {STAR_COLOR_LIST.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
+                    onClick={() => setStarColor(c.id)}
+                    title={c.label}
+                  >
+                    <span
+                      className="color-dot"
+                      style={{
+                        background: c.hex,
+                        boxShadow: `0 0 12px ${c.glowHex}`,
+                      }}
+                    />
+                    <span>{c.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {error && <p className="form-error">{error}</p>}
+            {error && <p className="form-error">{error}</p>}
 
-          <div className="modal-actions">
-            <button type="button" className="btn glass" onClick={onClose}>
-              Huỷ
-            </button>
-            <button
-              type="submit"
-              className="btn btn-gold"
-              disabled={submitting}
-            >
-              {submitting ? 'Đang thả sao...' : '✨ Thả ngôi sao ngay'}
-            </button>
-          </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn glass"
+                disabled={submitting}
+                onClick={handleSafeClose}
+              >
+                Huỷ
+              </button>
+              <button
+                type="submit"
+                className="btn btn-gold"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <>
+                    <span className="btn-inline-spinner" aria-hidden="true" />
+                    Đang thả sao...
+                  </>
+                ) : (
+                  '✨ Thả ngôi sao ngay'
+                )}
+              </button>
+            </div>
+          </fieldset>
         </form>
       </div>
+      {submitting && <ModalBusyOverlay label="Đang thả ngôi sao điều ước..." />}
     </div>
   );
 }
@@ -696,6 +753,13 @@ export function CoupleCreatorModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useBusyCursor(submitting || compressing);
+
+  function handleSafeClose(): void {
+    if (submitting) return;
+    onClose();
+  }
+
   // Share step state after creation
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
   const [uploadedPhotoWarning, setUploadedPhotoWarning] = useState(false);
@@ -722,7 +786,7 @@ export function CoupleCreatorModal({
   }, []);
 
   useEffect(() => {
-    if (!shareUrl) return;
+    if (!shareUrl || qrDataUrl) return;
     QRCode.toDataURL(shareUrl, {
       width: 240,
       margin: 2,
@@ -730,7 +794,7 @@ export function CoupleCreatorModal({
     })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(''));
-  }, [shareUrl]);
+  }, [shareUrl, qrDataUrl]);
 
   async function handlePhotosSelect(
     e: ChangeEvent<HTMLInputElement>
@@ -788,6 +852,7 @@ export function CoupleCreatorModal({
 
   async function handleCreate(e: FormEvent): Promise<void> {
     e.preventDefault();
+    if (submitting || compressing) return;
     setError('');
 
     if (!senderName.trim() || !receiverName.trim()) {
@@ -842,6 +907,18 @@ export function CoupleCreatorModal({
         return;
       }
 
+      const nextShareUrl = buildShareUrl(`/c/${data.slug}`);
+      try {
+        const nextQr = await QRCode.toDataURL(nextShareUrl, {
+          width: 240,
+          margin: 2,
+          color: { dark: '#08142b', light: '#fff9ee' },
+        });
+        setQrDataUrl(nextQr);
+      } catch {
+        setQrDataUrl('');
+      }
+
       setUploadedPhotoWarning(
         photos.length > 0 && (data.uploadedPhotoCount ?? 0) === 0
       );
@@ -873,11 +950,12 @@ export function CoupleCreatorModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${submitting ? 'is-busy' : ''}`}>
       <div
         className="modal-card modal-card-wide glass"
         role="dialog"
         aria-modal="true"
+        aria-busy={submitting}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -897,7 +975,8 @@ export function CoupleCreatorModal({
             type="button"
             className="modal-close"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={handleSafeClose}
           >
             ✕
           </button>
@@ -949,13 +1028,10 @@ export function CoupleCreatorModal({
             )}
 
             <div className="modal-actions">
-              <button type="button" className="btn glass" onClick={onClose}>
-                Ở lại sảnh chung
-              </button>
               <Link
                 href={`/c/${createdSlug}`}
                 className="btn btn-gold"
-                onClick={onClose}
+                onClick={handleSafeClose}
               >
                 🎄 Mở không gian 3D ngay →
               </Link>
@@ -963,6 +1039,7 @@ export function CoupleCreatorModal({
           </div>
         ) : (
           <form className="modal-form" onSubmit={handleCreate}>
+            <fieldset className="modal-fieldset" disabled={submitting}>
             {!supabaseConfigured && (
               <div className="modal-notice">
                 ⚠️ Bạn chưa dán <code>NEXT_PUBLIC_SUPABASE_URL</code> và{' '}
@@ -1134,7 +1211,12 @@ export function CoupleCreatorModal({
             {error && <p className="form-error">{error}</p>}
 
             <div className="modal-actions">
-              <button type="button" className="btn glass" onClick={onClose}>
+              <button
+                type="button"
+                className="btn glass"
+                disabled={submitting}
+                onClick={handleSafeClose}
+              >
                 Huỷ
               </button>
               <button
@@ -1142,14 +1224,29 @@ export function CoupleCreatorModal({
                 className="btn btn-gold"
                 disabled={submitting || compressing}
               >
-                {submitting
-                  ? 'Đang tạo link...'
-                  : '💌 Tạo link & Mã QR cho người thương'}
+                {submitting ? (
+                  <>
+                    <span className="btn-inline-spinner" aria-hidden="true" />
+                    Đang tạo link...
+                  </>
+                ) : (
+                  '💌 Tạo link & Mã QR cho người thương'
+                )}
               </button>
             </div>
+            </fieldset>
           </form>
         )}
       </div>
+      {submitting && (
+        <ModalBusyOverlay
+          label={
+            photos.length > 0
+              ? 'Đang tải ảnh kỷ niệm & tạo mã QR...'
+              : 'Đang tạo không gian Noel & mã QR...'
+          }
+        />
+      )}
     </div>
   );
 }
@@ -1436,6 +1533,8 @@ export function WishReaderModal({
   const showDeleteBtn = Boolean(canDelete && onDeleteWish && !isSampleWish);
   const showFooter = wishes.length > 1 || showDeleteBtn || Boolean(onOpenReply);
 
+  useBusyCursor(isDeletingThis);
+
   function goPrev(): void {
     const prevIdx = (index - 1 + wishes.length) % wishes.length;
     onSelectWish(wishes[prevIdx].id);
@@ -1447,7 +1546,11 @@ export function WishReaderModal({
   }
 
   return (
-    <div className="modal-backdrop wish-reader-backdrop" onClick={onClose}>
+    <div
+      className={`modal-backdrop wish-reader-backdrop ${
+        isDeletingThis ? 'is-busy' : ''
+      }`}
+    >
       <WishOpeningFxCanvas
         triggerKey={wish.id}
         primaryHex={colorSpec.hex}
@@ -1486,7 +1589,10 @@ export function WishReaderModal({
             type="button"
             className="modal-close vintage-close-btn"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={isDeletingThis}
+            onClick={() => {
+              if (!isDeletingThis) onClose();
+            }}
           >
             ✕
           </button>
@@ -1545,6 +1651,7 @@ export function WishReaderModal({
           </div>
         )}
       </div>
+      {isDeletingThis && <ModalBusyOverlay label="Đang xóa điều ước..." />}
     </div>
   );
 }
@@ -1592,7 +1699,7 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div
         className="modal-card glass"
         role="dialog"
@@ -1674,6 +1781,8 @@ export function RoomLockOverlay({
     unlockAt ? Math.max(0, new Date(unlockAt).getTime() - Date.now()) : 0
   );
 
+  useBusyCursor(loading);
+
   useEffect(() => {
     if (lockReason !== 'time' || !unlockAt) return;
     const targetMs = new Date(unlockAt).getTime();
@@ -1696,6 +1805,7 @@ export function RoomLockOverlay({
 
   async function handleUnlock(e: FormEvent): Promise<void> {
     e.preventDefault();
+    if (loading) return;
     setError('');
     if (!passcode.trim()) {
       setError('Vui lòng nhập mật mã.');
@@ -1728,8 +1838,13 @@ export function RoomLockOverlay({
   }
 
   return (
-    <div className="modal-backdrop lock-backdrop">
-      <div className="modal-card lock-card glass" role="dialog" aria-modal="true">
+    <div className={`modal-backdrop lock-backdrop ${loading ? 'is-busy' : ''}`}>
+      <div
+        className="modal-card lock-card glass"
+        role="dialog"
+        aria-modal="true"
+        aria-busy={loading}
+      >
         <div className="lock-icon">{lockReason === 'time' ? '⏳' : '🔐'}</div>
         <h2>{title || `Giáng Sinh của ${senderName} & ${receiverName}`}</h2>
         <p className="modal-subtitle">
@@ -1759,27 +1874,36 @@ export function RoomLockOverlay({
           </div>
         ) : (
           <form className="modal-form" onSubmit={handleUnlock}>
-            <label className="field">
-              <span>Nhập mật mã mở khóa</span>
-              <input
-                type="password"
-                inputMode="text"
-                autoFocus
-                maxLength={12}
-                placeholder="VD: ngày kỷ niệm..."
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-              />
-            </label>
-            {error && <p className="form-error">{error}</p>}
-            <button
-              type="submit"
-              className="btn btn-gold"
-              disabled={loading}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              {loading ? 'Đang mở khóa...' : '🎄 Mở không gian Noel'}
-            </button>
+            <fieldset className="modal-fieldset" disabled={loading}>
+              <label className="field">
+                <span>Nhập mật mã mở khóa</span>
+                <input
+                  type="password"
+                  inputMode="text"
+                  autoFocus
+                  maxLength={12}
+                  placeholder="VD: ngày kỷ niệm..."
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                />
+              </label>
+              {error && <p className="form-error">{error}</p>}
+              <button
+                type="submit"
+                className="btn btn-gold"
+                disabled={loading}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {loading ? (
+                  <>
+                    <span className="btn-inline-spinner" aria-hidden="true" />
+                    Đang mở khóa...
+                  </>
+                ) : (
+                  '🎄 Mở không gian Noel'
+                )}
+              </button>
+            </fieldset>
           </form>
         )}
 
@@ -1789,6 +1913,7 @@ export function RoomLockOverlay({
           </Link>
         </div>
       </div>
+      {loading && <ModalBusyOverlay label="Đang mở khóa không gian Noel..." />}
     </div>
   );
 }
@@ -1810,6 +1935,13 @@ export function TreePhotoUploadModal({
   const [compressing, setCompressing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
+
+  useBusyCursor(applying || compressing);
+
+  function handleSafeClose(): void {
+    if (applying) return;
+    onClose();
+  }
 
   useEffect(() => {
     photosRef.current = photos;
@@ -1868,19 +2000,25 @@ export function TreePhotoUploadModal({
   }
 
   async function handleConfirm(): Promise<void> {
-    if (!photos.length) return;
+    if (!photos.length || applying || compressing) return;
     setApplying(true);
-    await onApplyPhotos(photos.map((p) => p.file));
-    setApplying(false);
-    onClose();
+    try {
+      await onApplyPhotos(photos.map((p) => p.file));
+      setApplying(false);
+      onClose();
+    } catch {
+      setError('Không thể treo ảnh lên cây thông. Thử lại nhé.');
+      setApplying(false);
+    }
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${applying ? 'is-busy' : ''}`}>
       <div
         className="modal-card modal-card-wide glass"
         role="dialog"
         aria-modal="true"
+        aria-busy={applying}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -1895,7 +2033,8 @@ export function TreePhotoUploadModal({
             type="button"
             className="modal-close"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={applying}
+            onClick={handleSafeClose}
           >
             ✕
           </button>
@@ -1915,7 +2054,12 @@ export function TreePhotoUploadModal({
           {error && <p className="form-error">{error}</p>}
 
           <div className="modal-actions">
-            <button type="button" className="btn glass" onClick={onClose}>
+            <button
+              type="button"
+              className="btn glass"
+              disabled={applying}
+              onClick={handleSafeClose}
+            >
               Huỷ
             </button>
             <button
@@ -1924,13 +2068,21 @@ export function TreePhotoUploadModal({
               disabled={!photos.length || compressing || applying}
               onClick={handleConfirm}
             >
-              {applying
-                ? 'Đang treo ảnh...'
-                : `🎄 Treo ${photos.length || ''} ảnh lên cây thông`}
+              {applying ? (
+                <>
+                  <span className="btn-inline-spinner" aria-hidden="true" />
+                  Đang treo ảnh...
+                </>
+              ) : (
+                `🎄 Treo ${photos.length || ''} ảnh lên cây thông`
+              )}
             </button>
           </div>
         </div>
       </div>
+      {applying && (
+        <ModalBusyOverlay label="Đang treo ảnh kỷ niệm lên cây thông..." />
+      )}
     </div>
   );
 }
@@ -2030,6 +2182,14 @@ export function AdminWishesModal({
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingAdminDelete | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const isAnyBusy = bulkBusy || deletingId !== null;
+  useBusyCursor(isAnyBusy);
+
+  function handleSafeClose(): void {
+    if (isAnyBusy) return;
+    onClose();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -2258,11 +2418,12 @@ export function AdminWishesModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className={`modal-backdrop ${isAnyBusy ? 'is-busy' : ''}`}>
       <div
         className="modal-card modal-card-wide admin-modal-card glass"
         role="dialog"
         aria-modal="true"
+        aria-busy={isAnyBusy}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -2278,7 +2439,8 @@ export function AdminWishesModal({
             type="button"
             className="modal-close"
             aria-label="Đóng"
-            onClick={onClose}
+            disabled={isAnyBusy}
+            onClick={handleSafeClose}
           >
             ✕
           </button>
@@ -2494,6 +2656,7 @@ export function AdminWishesModal({
           </div>
         )}
       </div>
+      {bulkBusy && <ModalBusyOverlay label="Đang xóa dữ liệu trên Supabase..." />}
     </div>
   );
 }
