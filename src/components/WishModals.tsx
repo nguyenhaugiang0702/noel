@@ -19,6 +19,7 @@ import {
   STAR_COLOR_LIST,
   STAR_COLOR_SPECS,
   type StarColor,
+  WISH_TEXT_LIMITS,
   type WishItem,
 } from '../lib/wishTypes';
 import {
@@ -582,10 +583,20 @@ export function WishComposerModal({
           </div>
 
           <label className="field">
-            <span>Lời chúc / Điều ước * ({message.length}/280)</span>
+            <span>
+              Lời chúc / Điều ước * ({message.length}/
+              {mode === 'couple'
+                ? WISH_TEXT_LIMITS.coupleMessageMax
+                : WISH_TEXT_LIMITS.publicMessageMax}
+              )
+            </span>
             <textarea
-              rows={4}
-              maxLength={280}
+              rows={mode === 'couple' ? 5 : 4}
+              maxLength={
+                mode === 'couple'
+                  ? WISH_TEXT_LIMITS.coupleMessageMax
+                  : WISH_TEXT_LIMITS.publicMessageMax
+              }
               placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -967,7 +978,7 @@ export function CoupleCreatorModal({
               <span>Tiêu đề không gian (tuỳ chọn)</span>
               <input
                 type="text"
-                maxLength={80}
+                maxLength={WISH_TEXT_LIMITS.roomTitleMax}
                 placeholder="VD: Mùa Giáng Sinh đầu tiên của tụi mình 🎄"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -975,10 +986,13 @@ export function CoupleCreatorModal({
             </label>
 
             <label className="field">
-              <span>Điều ước / Lời nhắn đầu tiên * ({message.length}/280)</span>
+              <span>
+                Điều ước / Lời nhắn đầu tiên * ({message.length}/
+                {WISH_TEXT_LIMITS.coupleMessageMax})
+              </span>
               <textarea
-                rows={3}
-                maxLength={280}
+                rows={4}
+                maxLength={WISH_TEXT_LIMITS.coupleMessageMax}
                 placeholder="Gửi lời chúc ngọt ngào nhất tới người ấy..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}

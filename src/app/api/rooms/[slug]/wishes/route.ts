@@ -21,7 +21,7 @@ import {
   fetchRoomBySlug,
   mapWishRow,
 } from '../../../../../lib/roomDb';
-import { isValidStarColor } from '../../../../../lib/wishTypes';
+import { WISH_TEXT_LIMITS, isValidStarColor } from '../../../../../lib/wishTypes';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,13 +89,18 @@ export async function POST(
     return NextResponse.json({ error: 'Dữ liệu không hợp lệ.' }, { status: 400 });
   }
 
-  const authorName = sanitizeText(body.authorName, 40) || roomRow.receiver_name;
+  const authorName =
+    sanitizeText(body.authorName, WISH_TEXT_LIMITS.nameMax) ||
+    roomRow.receiver_name;
   const recipientName =
-    sanitizeText(body.recipientName, 40) ||
+    sanitizeText(body.recipientName, WISH_TEXT_LIMITS.nameMax) ||
     (authorName.toLowerCase() === roomRow.sender_name.toLowerCase()
       ? roomRow.receiver_name
       : roomRow.sender_name);
-  const message = sanitizeMultilineText(body.message, 280);
+  const message = sanitizeMultilineText(
+    body.message,
+    WISH_TEXT_LIMITS.coupleMessageMax
+  );
   const starColor = isValidStarColor(body.starColor) ? body.starColor : 'rose';
 
   if (message.length < 3) {

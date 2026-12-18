@@ -17,7 +17,7 @@ import {
   formatRetryAfterVietnamese,
 } from '../../../lib/rateLimiter';
 import { type DbWishRow, mapWishRow } from '../../../lib/roomDb';
-import { isValidStarColor } from '../../../lib/wishTypes';
+import { WISH_TEXT_LIMITS, isValidStarColor } from '../../../lib/wishTypes';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,9 +92,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 });
   }
 
-  const authorName = sanitizeText(body.authorName, 40);
-  const recipientName = sanitizeText(body.recipientName, 40) || null;
-  const message = sanitizeMultilineText(body.message, 280);
+  const authorName = sanitizeText(body.authorName, WISH_TEXT_LIMITS.nameMax);
+  const recipientName =
+    sanitizeText(body.recipientName, WISH_TEXT_LIMITS.nameMax) || null;
+  const message = sanitizeMultilineText(
+    body.message,
+    WISH_TEXT_LIMITS.publicMessageMax
+  );
   const starColor = isValidStarColor(body.starColor) ? body.starColor : 'gold';
 
   if (!authorName) {

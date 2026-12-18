@@ -24,7 +24,11 @@ import {
   mapRoomRow,
   mapWishRow,
 } from '../../../lib/roomDb';
-import { type CouplePhotoItem, isValidStarColor } from '../../../lib/wishTypes';
+import {
+  type CouplePhotoItem,
+  WISH_TEXT_LIMITS,
+  isValidStarColor,
+} from '../../../lib/wishTypes';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,10 +74,21 @@ export async function POST(req: NextRequest) {
   try {
     if (contentType.includes('multipart/form-data')) {
       const formData = await req.formData();
-      senderName = sanitizeText(formData.get('senderName'), 40);
-      receiverName = sanitizeText(formData.get('receiverName'), 40);
-      title = sanitizeText(formData.get('title'), 80) || null;
-      message = sanitizeMultilineText(formData.get('message'), 280);
+      senderName = sanitizeText(
+        formData.get('senderName'),
+        WISH_TEXT_LIMITS.nameMax
+      );
+      receiverName = sanitizeText(
+        formData.get('receiverName'),
+        WISH_TEXT_LIMITS.nameMax
+      );
+      title =
+        sanitizeText(formData.get('title'), WISH_TEXT_LIMITS.roomTitleMax) ||
+        null;
+      message = sanitizeMultilineText(
+        formData.get('message'),
+        WISH_TEXT_LIMITS.coupleMessageMax
+      );
       starColorRaw = formData.get('starColor');
       passcodeRaw = sanitizeText(formData.get('passcode'), 12);
       unlockAtRaw = sanitizeText(formData.get('unlockAt'), 40);
@@ -98,10 +113,14 @@ export async function POST(req: NextRequest) {
       }
     } else {
       const body = (await req.json()) as Record<string, unknown>;
-      senderName = sanitizeText(body.senderName, 40);
-      receiverName = sanitizeText(body.receiverName, 40);
-      title = sanitizeText(body.title, 80) || null;
-      message = sanitizeMultilineText(body.message, 280);
+      senderName = sanitizeText(body.senderName, WISH_TEXT_LIMITS.nameMax);
+      receiverName = sanitizeText(body.receiverName, WISH_TEXT_LIMITS.nameMax);
+      title =
+        sanitizeText(body.title, WISH_TEXT_LIMITS.roomTitleMax) || null;
+      message = sanitizeMultilineText(
+        body.message,
+        WISH_TEXT_LIMITS.coupleMessageMax
+      );
       starColorRaw = body.starColor;
       passcodeRaw = sanitizeText(body.passcode, 12);
       unlockAtRaw = sanitizeText(body.unlockAt, 40);
