@@ -11,8 +11,8 @@ export interface CompressedPhotoResult {
  */
 export async function compressImageFile(
   file: File,
-  maxDim = 960,
-  quality = 0.82
+  maxDim = 880,
+  quality = 0.8
 ): Promise<CompressedPhotoResult | null> {
   if (!file.type.startsWith('image/')) return null;
 

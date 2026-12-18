@@ -5,6 +5,7 @@ import {
   type FormEvent,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import Link from 'next/link';
@@ -40,6 +41,159 @@ function formatVietnameseDate(iso: string): string {
 function buildShareUrl(path: string): string {
   if (typeof window === 'undefined') return path;
   return `${window.location.origin}${path}`;
+}
+
+/* ============================================================================
+ * Shared 5x2 Photo Upload Grid (max 10 photos) + Full-Size Lightbox Preview
+ * ========================================================================== */
+const MAX_UPLOAD_PHOTOS = 10;
+
+interface PhotoUploadGridProps {
+  photos: CompressedPhotoResult[];
+  compressing: boolean;
+  onSelectFiles: (e: ChangeEvent<HTMLInputElement>) => void;
+  onRemovePhoto: (index: number) => void;
+}
+
+function PhotoUploadGrid({
+  photos,
+  compressing,
+  onSelectFiles,
+  onRemovePhoto,
+}: PhotoUploadGridProps) {
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
+  const activePhoto =
+    previewIdx !== null && photos[previewIdx] ? photos[previewIdx] : null;
+
+  function handleRemove(index: number): void {
+    if (previewIdx !== null) {
+      if (photos.length <= 1) {
+        setPreviewIdx(null);
+      } else if (previewIdx >= photos.length - 1) {
+        setPreviewIdx(photos.length - 2);
+      }
+    }
+    onRemovePhoto(index);
+  }
+
+  return (
+    <>
+      <div className="photo-upload-grid">
+        {photos.map((p, idx) => (
+          <div className="photo-thumb" key={p.previewUrl}>
+            <button
+              type="button"
+              className="photo-thumb-preview-btn"
+              onClick={() => setPreviewIdx(idx)}
+              title={`Xem lớn: ${p.title}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.previewUrl} alt={p.title} />
+              <span className="photo-thumb-index">#{idx + 1}</span>
+              <span className="photo-thumb-zoom">🔍</span>
+            </button>
+            <button
+              type="button"
+              className="photo-thumb-remove"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRemove(idx);
+              }}
+              aria-label="Xóa ảnh"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+
+        {photos.length < MAX_UPLOAD_PHOTOS && (
+          <label className="photo-add-tile">
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={onSelectFiles}
+              disabled={compressing}
+            />
+            <span className="photo-add-icon">{compressing ? '⏳' : '➕'}</span>
+            <small>{compressing ? 'Đang nén...' : 'Thêm ảnh'}</small>
+          </label>
+        )}
+      </div>
+
+      {activePhoto && previewIdx !== null && (
+        <div
+          className="photo-lightbox-backdrop"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreviewIdx(null);
+          }}
+        >
+          <div
+            className="photo-lightbox-card glass"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="photo-lightbox-top">
+              <span className="photo-lightbox-title">
+                Ảnh #{previewIdx + 1}/{photos.length} — {activePhoto.title}
+              </span>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Đóng xem ảnh"
+                onClick={() => setPreviewIdx(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="photo-lightbox-stage">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={activePhoto.previewUrl} alt={activePhoto.title} />
+            </div>
+
+            <div className="photo-lightbox-footer">
+              {photos.length > 1 ? (
+                <div className="wish-nav-group">
+                  <button
+                    type="button"
+                    className="btn glass btn-sm"
+                    onClick={() =>
+                      setPreviewIdx(
+                        (previewIdx - 1 + photos.length) % photos.length
+                      )
+                    }
+                  >
+                    ‹ Trước
+                  </button>
+                  <button
+                    type="button"
+                    className="btn glass btn-sm"
+                    onClick={() =>
+                      setPreviewIdx((previewIdx + 1) % photos.length)
+                    }
+                  >
+                    Sau ›
+                  </button>
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <button
+                type="button"
+                className="btn glass btn-sm"
+                onClick={() => handleRemove(previewIdx)}
+              >
+                🗑️ Xóa ảnh này
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 /* ============================================================================
@@ -294,6 +448,7 @@ export function CoupleCreatorModal({
   const [passcode, setPasscode] = useState('');
   const [unlockAt, setUnlockAt] = useState('');
   const [photos, setPhotos] = useState<CompressedPhotoResult[]>([]);
+  const photosRef = useRef<CompressedPhotoResult[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -309,10 +464,14 @@ export function CoupleCreatorModal({
   );
 
   useEffect(() => {
-    return () => {
-      photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-    };
+    photosRef.current = photos;
   }, [photos]);
+
+  useEffect(() => {
+    return () => {
+      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    };
+  }, []);
 
   useEffect(() => {
     if (!shareUrl) return;
@@ -333,7 +492,7 @@ export function CoupleCreatorModal({
     setError('');
     setCompressing(true);
 
-    const remaining = Math.max(0, 6 - photos.length);
+    const remaining = Math.max(0, 10 - photos.length);
     const picked = Array.from(fileList).slice(0, remaining);
     const compressed = await Promise.all(
       picked.map((file) => compressImageFile(file))
@@ -342,7 +501,7 @@ export function CoupleCreatorModal({
       (item): item is CompressedPhotoResult => item !== null
     );
 
-    setPhotos((prev) => [...prev, ...valid].slice(0, 6));
+    setPhotos((prev) => [...prev, ...valid].slice(0, 10));
     setCompressing(false);
     e.target.value = '';
   }
@@ -600,37 +759,16 @@ export function CoupleCreatorModal({
             </div>
 
             <div className="field">
-              <span>Ảnh kỷ niệm treo lên cây thông (tối đa 6 ảnh, tự nén nhẹ)</span>
-              <div className="photo-upload-strip">
-                {photos.map((p, idx) => (
-                  <div className="photo-thumb" key={p.previewUrl}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.previewUrl} alt={p.title} />
-                    <button
-                      type="button"
-                      className="photo-thumb-remove"
-                      onClick={() => removePhoto(idx)}
-                      aria-label="Xóa ảnh"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                {photos.length < 6 && (
-                  <label className="photo-add-tile">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      hidden
-                      onChange={handlePhotosSelect}
-                      disabled={compressing}
-                    />
-                    <span>{compressing ? '⏳' : '➕'}</span>
-                    <small>{compressing ? 'Đang nén...' : 'Thêm ảnh'}</small>
-                  </label>
-                )}
-              </div>
+              <span>
+                Ảnh kỷ niệm treo lên cây thông ({photos.length}/10 ảnh • bấm ảnh
+                để xem lớn)
+              </span>
+              <PhotoUploadGrid
+                photos={photos}
+                compressing={compressing}
+                onSelectFiles={handlePhotosSelect}
+                onRemovePhoto={removePhoto}
+              />
             </div>
 
             <div className="advanced-toggle-row">
@@ -1048,6 +1186,126 @@ export function RoomLockOverlay({
           <Link href="/" className="link-toggle">
             ← Về cây thông Giáng Sinh chung
           </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 6. Local Tree Photo Upload Modal (5x2 grid preview up to 10 photos)
+ * ========================================================================== */
+interface TreePhotoUploadModalProps {
+  onClose: () => void;
+  onApplyPhotos: (files: File[]) => Promise<void>;
+}
+
+export function TreePhotoUploadModal({
+  onClose,
+  onApplyPhotos,
+}: TreePhotoUploadModalProps) {
+  const [photos, setPhotos] = useState<CompressedPhotoResult[]>([]);
+  const photosRef = useRef<CompressedPhotoResult[]>([]);
+  const [compressing, setCompressing] = useState(false);
+  const [applying, setApplying] = useState(false);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  useEffect(() => {
+    return () => {
+      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    };
+  }, []);
+
+  async function handleSelect(e: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const fileList = e.target.files;
+    if (!fileList?.length) return;
+    setCompressing(true);
+
+    const remaining = Math.max(0, MAX_UPLOAD_PHOTOS - photos.length);
+    const picked = Array.from(fileList).slice(0, remaining);
+    const compressed = await Promise.all(
+      picked.map((file) => compressImageFile(file))
+    );
+    const valid = compressed.filter(
+      (item): item is CompressedPhotoResult => item !== null
+    );
+
+    setPhotos((prev) => [...prev, ...valid].slice(0, MAX_UPLOAD_PHOTOS));
+    setCompressing(false);
+    e.target.value = '';
+  }
+
+  function handleRemove(index: number): void {
+    setPhotos((prev) => {
+      const removed = prev[index];
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  async function handleConfirm(): Promise<void> {
+    if (!photos.length) return;
+    setApplying(true);
+    await onApplyPhotos(photos.map((p) => p.file));
+    setApplying(false);
+    onClose();
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card modal-card-wide glass"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h2>🖼️ Treo ảnh kỷ niệm lên cây thông</h2>
+            <p className="modal-subtitle">
+              Chọn tối đa 10 ảnh (5 ảnh mỗi hàng • 2 hàng). Bấm vào từng ảnh để
+              xem preview lớn trước khi treo.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-form">
+          <div className="field">
+            <span>Đã chọn {photos.length}/10 ảnh</span>
+            <PhotoUploadGrid
+              photos={photos}
+              compressing={compressing}
+              onSelectFiles={handleSelect}
+              onRemovePhoto={handleRemove}
+            />
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" className="btn glass" onClick={onClose}>
+              Huỷ
+            </button>
+            <button
+              type="button"
+              className="btn btn-gold"
+              disabled={!photos.length || compressing || applying}
+              onClick={handleConfirm}
+            >
+              {applying
+                ? 'Đang treo ảnh...'
+                : `🎄 Treo ${photos.length || ''} ảnh lên cây thông`}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  type ChangeEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
 import { createChristmasScene } from '../scene/christmasScene';
@@ -32,6 +26,7 @@ import {
   CoupleCreatorModal,
   RoomLockOverlay,
   RoomShareModal,
+  TreePhotoUploadModal,
   WishComposerModal,
   WishReaderModal,
 } from './WishModals';
@@ -71,6 +66,7 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
   // Modal controls
   const [showWishComposer, setShowWishComposer] = useState(false);
   const [showCoupleCreator, setShowCoupleCreator] = useState(false);
+  const [showPhotoUploader, setShowPhotoUploader] = useState(false);
   const [showRoomShare, setShowRoomShare] = useState(false);
   const [readingWishId, setReadingWishId] = useState<string | null>(null);
 
@@ -298,13 +294,9 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
     };
   }, [roomSlug, loadRoomData, loadPublicWishes]);
 
-  async function handlePhotoUpload(
-    e: ChangeEvent<HTMLInputElement>
-  ): Promise<void> {
-    const files = e.target.files;
-    if (!files?.length || !photoMgrRef.current) return;
+  async function handleApplyTreePhotos(files: File[]): Promise<void> {
+    if (!files.length || !photoMgrRef.current) return;
     await photoMgrRef.current.loadUserPhotos(files);
-    e.target.value = '';
   }
 
   function handleSoundToggle(): void {
@@ -369,21 +361,14 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
               >
                 <span>✨</span> Thả điều ước
               </button>
-              <label
+              <button
                 className="btn glass"
-                htmlFor="photo-upload"
+                type="button"
                 title="Tải ảnh của bạn lên khung ảnh trên cây thông"
+                onClick={() => setShowPhotoUploader(true)}
               >
                 <span>🖼️</span> Thêm ảnh
-              </label>
-              <input
-                id="photo-upload"
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                onChange={handlePhotoUpload}
-              />
+              </button>
             </>
           )}
 
@@ -414,6 +399,13 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
         <CoupleCreatorModal
           supabaseConfigured={supabaseConfigured}
           onClose={() => setShowCoupleCreator(false)}
+        />
+      )}
+
+      {showPhotoUploader && (
+        <TreePhotoUploadModal
+          onClose={() => setShowPhotoUploader(false)}
+          onApplyPhotos={handleApplyTreePhotos}
         />
       )}
 

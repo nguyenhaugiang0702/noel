@@ -22,7 +22,7 @@ export interface PhotoFrameManager {
   openPhotoByIndex: (index: number) => PhotoFrameItem | undefined;
   closeZoomedPhoto: () => void;
   pickFrameAtNdc: (ndcX: number, ndcY: number) => number;
-  loadUserPhotos: (fileList: FileList) => Promise<number>;
+  loadUserPhotos: (fileList: FileList | File[]) => Promise<number>;
   loadRemotePhotos: (photos: RemotePhotoInput[]) => Promise<number>;
   getStatus: () => PhotoFrameStatus;
 }
@@ -496,10 +496,10 @@ export function createPhotoFrameManager(
   }));
   rebuildFrames(initialItems);
 
-  async function loadUserPhotos(fileList: FileList): Promise<number> {
-    const validFiles = Array.from(fileList).filter((f) =>
-      f.type.startsWith('image/')
-    );
+  async function loadUserPhotos(fileList: FileList | File[]): Promise<number> {
+    const validFiles = Array.from(fileList)
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, 10);
     if (!validFiles.length) return 0;
 
     const loaded = await Promise.all(
@@ -577,7 +577,7 @@ export function createPhotoFrameManager(
     if (!photos.length) return 0;
 
     const loaded = await Promise.all(
-      photos.map(
+      photos.slice(0, 10).map(
         (photo, idx) =>
           new Promise<FrameItemInput | null>((resolve) => {
             const img = new Image();

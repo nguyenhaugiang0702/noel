@@ -24,7 +24,7 @@ import { type CouplePhotoItem, isValidStarColor } from '../../../lib/wishTypes';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_PHOTOS_PER_ROOM = 6;
+const MAX_PHOTOS_PER_ROOM = 10;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2MB per compressed photo
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
