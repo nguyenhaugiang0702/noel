@@ -1,0 +1,257 @@
+/**
+ * ============================================================================
+ * TỔNG HỢP TIÊU ĐỀ, MÔ TẢ & NHÃN CHỮ TOÀN DỰ ÁN (NOEL 3D)
+ * ----------------------------------------------------------------------------
+ * Chuyên lưu toàn bộ title, description (SEO/OpenGraph), nội dung lớp phủ,
+ * tiêu đề/mô tả modal và các đoạn chữ cứng dùng lặp lại trong giao diện.
+ * Chỉ cần sửa tại file này để cập nhật đồng bộ toàn trang.
+ * ============================================================================
+ */
+
+/* ============================================================================
+ * 1. TIÊU ĐỀ & MÔ TẢ TRANG (SEO Metadata & OpenGraph)
+ * ========================================================================== */
+export const SITE_METADATA_LABELS = {
+  /** Metadata trang chủ sảnh chung (/) */
+  home: {
+    title: 'Noel 3D — Cây Thông Giáng Sinh & Ngôi Sao Điều Ước Đôi',
+    description:
+      'Cây thông Noel 3D lung linh, người tuyết tạo dần từ tuyết rơi và không gian thả ngôi sao điều ước dành riêng cho các cặp đôi.',
+  },
+
+  /** Metadata khi đường dẫn phòng cặp đôi (/c/[slug]) không hợp lệ */
+  coupleRoomInvalid: {
+    title: 'Không gian Giáng Sinh Đôi — Noel 3D',
+  },
+
+  /** Metadata khi không tìm thấy phòng cặp đôi (/c/[slug]) */
+  coupleRoomNotFound: {
+    title: 'Lời Chúc Giáng Sinh Riêng — Noel 3D',
+    description:
+      'Mở cây thông Noel 3D và khám phá ngôi sao điều ước dành riêng cho bạn.',
+  },
+
+  /** Tiêu đề mặc định của phòng đôi khi người tạo không nhập tiêu đề riêng */
+  coupleRoomFallbackTitle: (pairLabel: string) => `🎄 Noel của ${pairLabel}`,
+
+  /** Mô tả mặc định khi chia sẻ link phòng đôi qua Zalo / Messenger / Facebook */
+  coupleRoomDescription: (senderName: string, receiverName: string) =>
+    `${senderName} vừa gửi cho ${receiverName} một không gian cây thông Noel 3D kèm ngôi sao điều ước bí mật.`,
+
+  /** Nội dung trên ảnh xem trước OpenGraph (/c/[slug]/opengraph-image) */
+  coupleRoomOg: {
+    /** Nhãn thương hiệu phía trên ảnh OG */
+    badge: 'NOEL 3D • NGÔI SAO ĐIỀU ƯỚC',
+    /** Tên người gửi mặc định nếu không tìm thấy phòng */
+    defaultSender: 'Người thương',
+    /** Tên người nhận mặc định nếu không tìm thấy phòng */
+    defaultReceiver: 'Bạn',
+    /** Tiêu đề mặc định trên ảnh OG khi phòng không có tiêu đề riêng */
+    defaultHeadline: 'Lời Chúc Giáng Sinh Bí Mật',
+    /** Dòng nút kêu gọi hành động ở đáy ảnh OG */
+    cta: 'Chạm để mở cây thông 3D & đọc điều ước dành riêng cho bạn',
+  },
+
+  /** Metadata trang quản trị (/ad/giang) */
+  admin: {
+    title: 'Admin — Quản lý Noel 3D',
+  },
+} as const;
+
+/* ============================================================================
+ * 2. LỚP PHỦ CHẠM ĐỂ KÍCH HOẠT ÂM THANH (NoelExperience.tsx, backgroundMusic.ts)
+ * ========================================================================== */
+export const SOUND_ENTRY_OVERLAY = {
+  /** Nhãn trang trí phía trên tiêu đề */
+  badge: '✨ Merry Christmas ✨',
+  /** Tiêu đề chính trên lớp phủ mở màn */
+  title: 'Chạm vào màn hình để mở không gian Giáng Sinh',
+  /** Dòng mô tả phụ giải thích việc tự động bật nhạc nền */
+  subtitle: 'Âm nhạc Noel sẽ tự động phát để trải nghiệm trọn vẹn hơn',
+  /** Nút/dòng kêu gọi hành động (CTA) */
+  cta: '🎵 Chạm bất kỳ đâu để bắt đầu',
+} as const;
+
+/* ============================================================================
+ * 3. THANH ĐIỀU KHIỂN PHÍA TRÊN CẢNH 3D (HUD — NoelExperience.tsx)
+ * ========================================================================== */
+export const HUD_LABELS = {
+  /** Nút mở modal chia sẻ link & QR trong phòng đôi */
+  shareQr: 'Chia sẻ / QR',
+  /** Nút quay về sảnh chung từ phòng đôi */
+  publicHall: 'Sảnh chung',
+  /** Nút mở modal tạo link cặp đôi */
+  createCoupleLink: 'Tạo link cặp đôi',
+  /** Nút mở modal thả điều ước công khai */
+  releaseWish: 'Thả điều ước',
+  /** Nút tải ảnh local lên cây thông */
+  addPhotos: 'Thêm ảnh',
+  /** Tooltip khi rê chuột vào nút Thêm ảnh */
+  addPhotosTooltip: 'Tải ảnh của bạn lên khung ảnh trên cây thông',
+  /** Nút mở modal quản trị trên màn /ad/giang */
+  adminManage: 'Quản lý điều ước',
+  /** Nhãn nút âm thanh khi đang bật */
+  musicOn: 'Nhạc: Bật',
+  /** Nhãn nút âm thanh khi đang tắt */
+  musicOff: 'Nhạc: Tắt',
+  /** Tooltip tắt âm thanh */
+  musicTurnOffTooltip: 'Tắt nhạc nền và âm thanh chuông Noel',
+  /** Tooltip bật âm thanh */
+  musicTurnOnTooltip: 'Bật nhạc nền và âm thanh chuông Noel',
+  /** Tooltip chuyển bài nhạc nền */
+  nextTrackTooltip: (current: number, total: number) =>
+    `Chuyển bài nhạc nền (đang chọn bài ${current}/${total})`,
+} as const;
+
+/* ============================================================================
+ * 4. TEXT DÙNG CHUNG / LẶP LẠI NHIỀU NƠI (WishModals.tsx, NoelExperience.tsx)
+ * ========================================================================== */
+export const COMMON_LABELS = {
+  /** Aria-label cho nút ✕ đóng modal */
+  closeAria: 'Đóng',
+  /** Nút Huỷ chung trong các form modal */
+  cancel: 'Huỷ',
+  /** Nút Xóa chung */
+  deleteBtn: '🗑️ Xóa',
+  /** Trạng thái nút đang xóa */
+  deletingBtn: 'Đang xóa...',
+  /** Nút/link quay về cây thông sảnh chung (dùng ở RoomLockOverlay & RoomError) */
+  backToPublicTree: '← Về cây thông Giáng Sinh chung',
+  /** Thông báo lặp khi ảnh chọn không đọc được / sai định dạng */
+  photoUnsupportedError:
+    'Một số ảnh không thể đọc hoặc định dạng chưa hỗ trợ (hãy dùng JPG, PNG, WebP).',
+  /** Thông báo lặp khi nén/xử lý ảnh thất bại */
+  photoProcessError: 'Không thể xử lý ảnh vừa chọn. Vui lòng thử ảnh khác.',
+  /** Thông báo lỗi kết nối mạng dùng chung */
+  networkErrorRetry: 'Lỗi kết nối mạng. Vui lòng thử lại.',
+  /** Văn bản alt chung cho mã QR phòng đôi */
+  qrAltCouple: 'Mã QR không gian Noel cặp đôi',
+  /** Nút sao chép link */
+  copyLink: '📋 Copy Link',
+  /** Trạng thái đã sao chép link */
+  copiedLink: '✓ Đã sao chép!',
+  /** Nút tải ảnh mã QR */
+  downloadQr: '⬇️ Tải mã QR',
+} as const;
+
+/* ============================================================================
+ * 5. TIÊU ĐỀ, MÔ TẢ & TRẠNG THÁI CÁC MODAL (WishModals.tsx, NoelExperience.tsx)
+ * ========================================================================== */
+export const MODAL_LABELS = {
+  /** Modal thả ngôi sao điều ước công khai */
+  wishComposer: {
+    title: '✨ Thả ngôi sao điều ước lên bầu trời',
+    subtitle:
+      'Lời chúc công khai sẽ hóa thành ngôi sao phát sáng trôi quanh cây thông Noel.',
+    submitBtn: '✨ Thả ngôi sao ngay',
+    submittingBtn: 'Đang thả sao...',
+    busyOverlay: 'Đang thả ngôi sao điều ước...',
+  },
+
+  /** Modal tạo không gian Noel cặp đôi & màn hình QR sau khi tạo */
+  coupleCreator: {
+    title: '💌 Tạo không gian Noel riêng cho 2 người',
+    subtitle:
+      'Tạo link bí mật treo sẵn ảnh kỷ niệm & ngôi sao điều ước riêng — không cần đăng nhập.',
+    successTitle: '🎁 Không gian Noel đôi đã sẵn sàng!',
+    successSubtitle:
+      'Gửi đường link hoặc mã QR này qua Zalo/Messenger để người ấy mở cây thông 3D, xem ảnh kỷ niệm & đọc bức thư Giáng Sinh nhé!',
+    submitBtn: '💌 Tạo link & Mã QR cho người thương',
+    submittingBtn: 'Đang tạo link...',
+    openSpaceCta: '🎄 Mở không gian 3D ngay →',
+    busyWithPhotosOverlay: 'Đang tải ảnh kỷ niệm & tạo mã QR...',
+    busyDefaultOverlay: 'Đang tạo không gian Noel & mã QR...',
+  },
+
+  /** Modal đọc bức thư / điều ước */
+  wishReader: {
+    singleLetterBadge: 'Bức thư Giáng Sinh',
+    letterCounter: (index: number, total: number) =>
+      `Bức thư #${index}/${total}`,
+    prevBtn: '‹ Thư trước',
+    nextBtn: 'Thư sau ›',
+    writeOwnWishBtn: '🪶 Viết điều ước của bạn',
+    deletingOverlay: 'Đang xóa điều ước...',
+  },
+
+  /** Modal chia sẻ link / QR phòng đôi đang mở */
+  roomShare: {
+    title: '🔗 Chia sẻ không gian Noel đôi',
+  },
+
+  /** Màn hình khóa mật mã / hẹn giờ mở quà của phòng đôi */
+  roomLock: {
+    defaultTitle: (senderName: string, receiverName: string) =>
+      `Giáng Sinh của ${senderName} & ${receiverName}`,
+    timeSubtitle: (senderName: string, receiverName: string) =>
+      `${senderName} đã chuẩn bị một món quà Noel bí mật dành riêng cho ${receiverName}. Hãy chờ đến đúng khoảnh khắc mở quà nhé!`,
+    passcodeSubtitle: (senderName: string, receiverName: string) =>
+      `${senderName} đã khóa không gian Noel dành cho ${receiverName} bằng mật mã kỷ niệm.`,
+    submitBtn: '🎄 Mở không gian Noel',
+    submittingBtn: 'Đang mở khóa...',
+    busyOverlay: 'Đang mở khóa không gian Noel...',
+  },
+
+  /** Modal báo lỗi khi không mở được phòng đôi */
+  roomError: {
+    title: 'Không mở được không gian Noel',
+  },
+
+  /** Modal tải ảnh local treo lên cây thông sảnh chung */
+  treePhotoUpload: {
+    title: '🖼️ Treo ảnh kỷ niệm lên cây thông',
+    subtitle:
+      'Chọn tối đa 10 ảnh (5 ảnh mỗi hàng • 2 hàng). Bấm vào từng ảnh để xem preview lớn trước khi treo.',
+    submitBtn: (count: number) => `🎄 Treo ${count || ''} ảnh lên cây thông`,
+    submittingBtn: 'Đang treo ảnh...',
+    busyOverlay: 'Đang treo ảnh kỷ niệm lên cây thông...',
+  },
+
+  /** Modal chọn ngày giờ hẹn mở quà */
+  unlockDatePicker: {
+    title: '⏳ Chọn ngày & giờ mở quà',
+    closeAria: 'Đóng lịch',
+    clearBtn: '✕ Bỏ hẹn giờ',
+    confirmBtn: '✓ Xác nhận',
+  },
+
+  /** Modal quản trị trên màn hình /ad/giang */
+  adminWishes: {
+    title: '🛡️ Quản lý điều ước & Couple (Admin)',
+    subtitle: (
+      totalWishes: number,
+      publicCount: number,
+      coupleCount: number,
+      coupleRoomsCount: number
+    ) =>
+      `Tổng cộng ${totalWishes} điều ước (${publicCount} công khai • ${coupleCount} couple / ${coupleRoomsCount} phòng) • Chọn từng mục hoặc xóa hàng loạt.`,
+    loadingText: 'Đang tải danh sách điều ước...',
+    emptyText: 'Chưa có điều ước nào trong mục này.',
+    emptyOrphanRoomsText: (coupleRoomsCount: number) =>
+      `Còn ${coupleRoomsCount} phòng couple trống (chưa có thư). Bạn có thể bấm "Xóa hết Phòng đôi" để dọn sạch.`,
+    expandBtn: 'Xem thêm ▾',
+    collapseBtn: 'Thu gọn ▴',
+    deletingOverlay: 'Đang xóa dữ liệu trên Supabase...',
+  },
+} as const;
+
+/* ============================================================================
+ * 6. NHÃN CHỮ TRONG GIẤY THƯ CỔ ĐIỂN CHÂU ÂU (VintageLetterReader.tsx)
+ * ========================================================================== */
+export const VINTAGE_LETTER_LABELS = {
+  /** Lời mở đầu bức thư khi có tên người nhận */
+  salutationWithRecipient: (recipientName: string) =>
+    `Gửi ${recipientName} thương mến,`,
+  /** Lời mở đầu bức thư mặc định khi không ghi người nhận */
+  salutationDefault: 'Gửi mùa Giáng Sinh diệu kỳ,',
+  /** Dòng chữ phía trên chữ ký người gửi */
+  signaturePrefix: 'Thương gửi từ,',
+  /** Tiền tố ngày tháng ở góc phải đầu thư */
+  datePrefix: 'Đêm Giáng Sinh',
+  /** Tooltip khi rê chuột lên tờ giấy trong lúc bút đang viết */
+  revealAllTooltip: 'Chạm vào giấy để hiện toàn bộ bức thư ngay',
+  /** Nút hiện toàn bộ chữ ngay lập tức */
+  revealAllBtn: '⏩ Hiện nhanh',
+  /** Nút chạy lại hiệu ứng bút lông ngỗng viết thư từ đầu */
+  replayBtn: '🪶 Viết lại',
+} as const;

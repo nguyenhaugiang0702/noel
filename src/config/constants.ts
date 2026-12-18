@@ -102,7 +102,8 @@ export const SNOWMAN_WIND_CYCLE = {
 } as const;
 
 /* ============================================================================
- * 4. NHẠC NỀN & LỚP PHỦ KÍCH HOẠT ÂM THANH (backgroundMusic.ts, NoelExperience.tsx)
+ * 4. NHẠC NỀN & ÂM THANH (backgroundMusic.ts, NoelExperience.tsx)
+ *    (Nội dung chữ lớp phủ mở màn nằm ở src/config/labelConst.ts -> SOUND_ENTRY_OVERLAY)
  * ========================================================================== */
 export const AUDIO_CONFIG = {
   /** API tự động quét danh sách file nhạc trong thư mục public/audio/ */
@@ -113,18 +114,6 @@ export const AUDIO_CONFIG = {
   fadeInDurationMs: 600,
   /** Thời gian hiệu ứng mờ dần (ms) khi đóng lớp phủ mở màn */
   overlayFadeOutMs: 360,
-} as const;
-
-/** Nội dung hiển thị trên lớp phủ mỏng yêu cầu người dùng chạm để kích hoạt âm thanh */
-export const SOUND_ENTRY_OVERLAY = {
-  /** Nhãn trang trí phía trên tiêu đề */
-  badge: '✨ Merry Christmas ✨',
-  /** Tiêu đề chính trên lớp phủ */
-  title: 'Chạm vào màn hình để mở không gian Giáng Sinh',
-  /** Dòng mô tả phụ giải thích việc bật nhạc nền */
-  subtitle: 'Âm nhạc Noel sẽ tự động phát để trải nghiệm trọn vẹn hơn',
-  /** Dòng kêu gọi hành động (CTA) */
-  cta: '🎵 Chạm bất kỳ đâu để bắt đầu',
 } as const;
 
 /* ============================================================================

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VINTAGE_LETTER_CONFIG } from '../config/constants';
+import { VINTAGE_LETTER_LABELS } from '../config/labelConst';
 
 interface VintageLetterPaperProps {
   wishId: string;
@@ -206,9 +207,9 @@ export default function VintageLetterPaper({
   accentGlow,
 }: VintageLetterPaperProps) {
   const salutation = recipientName
-    ? `Gửi ${recipientName} thương mến,`
-    : 'Gửi mùa Giáng Sinh diệu kỳ,';
-  const signaturePrefix = 'Thương gửi từ,';
+    ? VINTAGE_LETTER_LABELS.salutationWithRecipient(recipientName)
+    : VINTAGE_LETTER_LABELS.salutationDefault;
+  const signaturePrefix = VINTAGE_LETTER_LABELS.signaturePrefix;
 
   const chars = useMemo(() => Array.from(message), [message]);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -432,7 +433,7 @@ export default function VintageLetterPaper({
       ref={paperRef}
       className={`parchment-sheet ${isWriting ? 'is-writing' : 'is-complete'}`}
       onClick={handleRevealAll}
-      title={isWriting ? 'Chạm vào giấy để hiện toàn bộ bức thư ngay' : undefined}
+      title={isWriting ? VINTAGE_LETTER_LABELS.revealAllTooltip : undefined}
     >
       {/* Subtle vintage paper grain & antique inner border */}
       <div className="parchment-grain" aria-hidden="true" />
@@ -461,7 +462,9 @@ export default function VintageLetterPaper({
 
         <div className="letter-top-right">
           {dateLabel && (
-            <span className="letter-date-script">Đêm Giáng Sinh • {dateLabel}</span>
+            <span className="letter-date-script">
+              {VINTAGE_LETTER_LABELS.datePrefix} • {dateLabel}
+            </span>
           )}
           <div className="letter-speed-controls" onClick={(e) => e.stopPropagation()}>
             {isWriting ? (
@@ -470,7 +473,7 @@ export default function VintageLetterPaper({
                 className="letter-mini-btn"
                 onClick={handleRevealAll}
               >
-                ⏩ Hiện nhanh
+                {VINTAGE_LETTER_LABELS.revealAllBtn}
               </button>
             ) : (
               <button
@@ -478,7 +481,7 @@ export default function VintageLetterPaper({
                 className="letter-mini-btn"
                 onClick={handleReplay}
               >
-                🪶 Viết lại
+                {VINTAGE_LETTER_LABELS.replayBtn}
               </button>
             )}
           </div>

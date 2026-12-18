@@ -1,4 +1,5 @@
-import { AUDIO_CONFIG, SOUND_ENTRY_OVERLAY } from '../config/constants';
+import { AUDIO_CONFIG } from '../config/constants';
+import { SOUND_ENTRY_OVERLAY } from '../config/labelConst';
 
 export const AUDIO_TRACKS_ENDPOINT = AUDIO_CONFIG.tracksEndpoint;
 export { SOUND_ENTRY_OVERLAY };

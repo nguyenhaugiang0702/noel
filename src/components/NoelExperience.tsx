@@ -20,8 +20,13 @@ import {
   AUDIO_TRACKS_ENDPOINT,
   type BackgroundMusicController,
   createBackgroundMusic,
-  SOUND_ENTRY_OVERLAY,
 } from '../audio/backgroundMusic';
+import {
+  COMMON_LABELS,
+  HUD_LABELS,
+  MODAL_LABELS,
+  SOUND_ENTRY_OVERLAY,
+} from '../config/labelConst';
 import {
   type CoupleRoomSummary,
   type RoomApiResponse,
@@ -538,11 +543,11 @@ export default function NoelExperience({
                   type="button"
                   onClick={() => setShowRoomShare(true)}
                 >
-                  <span>🔗</span> Chia sẻ / QR
+                  <span>🔗</span> {HUD_LABELS.shareQr}
                 </button>
               )}
               <Link href="/" className="btn glass">
-                <span>🎄</span> Sảnh chung
+                <span>🎄</span> {HUD_LABELS.publicHall}
               </Link>
             </>
           ) : (
@@ -552,22 +557,22 @@ export default function NoelExperience({
                 type="button"
                 onClick={() => setShowCoupleCreator(true)}
               >
-                <span>💌</span> Tạo link cặp đôi
+                <span>💌</span> {HUD_LABELS.createCoupleLink}
               </button>
               <button
                 className="btn btn-gold"
                 type="button"
                 onClick={() => setShowWishComposer(true)}
               >
-                <span>✨</span> Thả điều ước
+                <span>✨</span> {HUD_LABELS.releaseWish}
               </button>
               <button
                 className="btn glass"
                 type="button"
-                title="Tải ảnh của bạn lên khung ảnh trên cây thông"
+                title={HUD_LABELS.addPhotosTooltip}
                 onClick={() => setShowPhotoUploader(true)}
               >
-                <span>🖼️</span> Thêm ảnh
+                <span>🖼️</span> {HUD_LABELS.addPhotos}
               </button>
             </>
           )}
@@ -578,7 +583,7 @@ export default function NoelExperience({
               type="button"
               onClick={() => setShowAdminManager(true)}
             >
-              <span>🛡️</span> Quản lý điều ước
+              <span>🛡️</span> {HUD_LABELS.adminManage}
             </button>
           )}
 
@@ -588,20 +593,20 @@ export default function NoelExperience({
             aria-pressed={soundOn}
             title={
               soundOn
-                ? 'Tắt nhạc nền và âm thanh chuông Noel'
-                : 'Bật nhạc nền và âm thanh chuông Noel'
+                ? HUD_LABELS.musicTurnOffTooltip
+                : HUD_LABELS.musicTurnOnTooltip
             }
             onClick={handleSoundToggle}
           >
             <span>{soundOn ? '🎵' : '🔇'}</span>{' '}
-            {soundOn ? 'Nhạc: Bật' : 'Nhạc: Tắt'}
+            {soundOn ? HUD_LABELS.musicOn : HUD_LABELS.musicOff}
           </button>
 
           {trackCount > 1 && (
             <button
               className="btn glass"
               type="button"
-              title={`Chuyển bài nhạc nền (đang chọn bài ${trackIndex + 1}/${trackCount})`}
+              title={HUD_LABELS.nextTrackTooltip(trackIndex + 1, trackCount)}
               onClick={handleNextTrack}
             >
               <span>⏭️</span> {trackIndex + 1}/{trackCount}
@@ -703,11 +708,11 @@ export default function NoelExperience({
         <div className="modal-backdrop lock-backdrop">
           <div className="modal-card lock-card glass" role="dialog">
             <div className="lock-icon">🎄</div>
-            <h2>Không mở được không gian Noel</h2>
+            <h2>{MODAL_LABELS.roomError.title}</h2>
             <p className="modal-subtitle">{roomError}</p>
             <div className="modal-actions" style={{ justifyContent: 'center' }}>
               <Link href="/" className="btn btn-gold">
-                ← Về cây thông Giáng Sinh chung
+                {COMMON_LABELS.backToPublicTree}
               </Link>
             </div>
           </div>

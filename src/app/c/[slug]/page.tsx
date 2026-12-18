@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import NoelExperience from '../../../components/NoelExperience';
+import { SITE_METADATA_LABELS } from '../../../config/labelConst';
 import { fetchRoomBySlug } from '../../../lib/roomDb';
 import { isValidSlug } from '../../../lib/security';
 
@@ -15,7 +16,7 @@ export async function generateMetadata({
   const baseRobots = { index: false, follow: false };
   if (!isValidSlug(slug)) {
     return {
-      title: 'Không gian Giáng Sinh Đôi — Noel 3D',
+      title: SITE_METADATA_LABELS.coupleRoomInvalid.title,
       robots: baseRobots,
     };
   }
@@ -23,8 +24,8 @@ export async function generateMetadata({
   const room = await fetchRoomBySlug(slug);
   if (!room) {
     return {
-      title: 'Lời Chúc Giáng Sinh Riêng — Noel 3D',
-      description: 'Mở cây thông Noel 3D và khám phá ngôi sao điều ước dành riêng cho bạn.',
+      title: SITE_METADATA_LABELS.coupleRoomNotFound.title,
+      description: SITE_METADATA_LABELS.coupleRoomNotFound.description,
       robots: baseRobots,
     };
   }
@@ -32,8 +33,11 @@ export async function generateMetadata({
   const pairLabel = `${room.sender_name} & ${room.receiver_name}`;
   const title = room.title
     ? `${room.title} — ${pairLabel}`
-    : `🎄 Noel của ${pairLabel}`;
-  const description = `${room.sender_name} vừa gửi cho ${room.receiver_name} một không gian cây thông Noel 3D kèm ngôi sao điều ước bí mật.`;
+    : SITE_METADATA_LABELS.coupleRoomFallbackTitle(pairLabel);
+  const description = SITE_METADATA_LABELS.coupleRoomDescription(
+    room.sender_name,
+    room.receiver_name
+  );
 
   return {
     title,

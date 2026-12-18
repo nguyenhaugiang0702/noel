@@ -30,6 +30,7 @@ import {
   COUPLE_ROOM_CONFIG,
   PHOTO_FRAME_CONFIG,
 } from '../config/constants';
+import { COMMON_LABELS, MODAL_LABELS } from '../config/labelConst';
 import {
   type CompressedPhotoResult,
   compressImageFile,
@@ -243,11 +244,13 @@ function UnlockDateTimeModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="photo-lightbox-top">
-          <span className="photo-lightbox-title">⏳ Chọn ngày &amp; giờ mở quà</span>
+          <span className="photo-lightbox-title">
+            {MODAL_LABELS.unlockDatePicker.title}
+          </span>
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng lịch"
+            aria-label={MODAL_LABELS.unlockDatePicker.closeAria}
             onClick={onClose}
           >
             ✕
@@ -327,14 +330,14 @@ function UnlockDateTimeModal({
             className="btn glass btn-sm"
             onClick={onClear}
           >
-            ✕ Bỏ hẹn giờ
+            {MODAL_LABELS.unlockDatePicker.clearBtn}
           </button>
           <button
             type="button"
             className="btn btn-gold btn-sm"
             onClick={() => onConfirm(draft)}
           >
-            ✓ Xác nhận
+            {MODAL_LABELS.unlockDatePicker.confirmBtn}
           </button>
         </div>
       </div>
@@ -593,7 +596,7 @@ export function WishComposerModal({
       onWishCreated(data.wish, false);
       onClose();
     } catch {
-      setError('Lỗi kết nối mạng. Vui lòng thử lại.');
+      setError(COMMON_LABELS.networkErrorRetry);
       setSubmitting(false);
     }
   }
@@ -609,16 +612,15 @@ export function WishComposerModal({
       >
         <div className="modal-header">
           <div>
-            <h2>✨ Thả ngôi sao điều ước lên bầu trời</h2>
+            <h2>{MODAL_LABELS.wishComposer.title}</h2>
             <p className="modal-subtitle">
-              Lời chúc công khai sẽ hóa thành ngôi sao phát sáng trôi quanh cây
-              thông Noel.
+              {MODAL_LABELS.wishComposer.subtitle}
             </p>
           </div>
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             disabled={submitting}
             onClick={handleSafeClose}
           >
@@ -708,7 +710,7 @@ export function WishComposerModal({
                 disabled={submitting}
                 onClick={handleSafeClose}
               >
-                Huỷ
+                {COMMON_LABELS.cancel}
               </button>
               <button
                 type="submit"
@@ -718,17 +720,19 @@ export function WishComposerModal({
                 {submitting ? (
                   <>
                     <span className="btn-inline-spinner" aria-hidden="true" />
-                    Đang thả sao...
+                    {MODAL_LABELS.wishComposer.submittingBtn}
                   </>
                 ) : (
-                  '✨ Thả ngôi sao ngay'
+                  MODAL_LABELS.wishComposer.submitBtn
                 )}
               </button>
             </div>
           </fieldset>
         </form>
       </div>
-      {submitting && <ModalBusyOverlay label="Đang thả ngôi sao điều ước..." />}
+      {submitting && (
+        <ModalBusyOverlay label={MODAL_LABELS.wishComposer.busyOverlay} />
+      )}
     </div>
   );
 }
@@ -823,16 +827,14 @@ export function CoupleCreatorModal({
       );
 
       if (valid.length < picked.length) {
-        setError(
-          'Một số ảnh không thể đọc hoặc định dạng chưa hỗ trợ (hãy dùng JPG, PNG, WebP).'
-        );
+        setError(COMMON_LABELS.photoUnsupportedError);
       }
 
       if (valid.length > 0) {
-        setPhotos((prev) => [...prev, ...valid].slice(0, 10));
+        setPhotos((prev) => [...prev, ...valid].slice(0, MAX_UPLOAD_PHOTOS));
       }
     } catch {
-      setError('Không thể xử lý ảnh vừa chọn. Vui lòng thử ảnh khác.');
+      setError(COMMON_LABELS.photoProcessError);
     } finally {
       setCompressing(false);
       inputEl.value = '';
@@ -969,19 +971,19 @@ export function CoupleCreatorModal({
           <div>
             <h2>
               {createdSlug
-                ? '🎁 Không gian Noel đôi đã sẵn sàng!'
-                : '💌 Tạo không gian Noel riêng cho 2 người'}
+                ? MODAL_LABELS.coupleCreator.successTitle
+                : MODAL_LABELS.coupleCreator.title}
             </h2>
             <p className="modal-subtitle">
               {createdSlug
-                ? 'Gửi đường link hoặc mã QR này qua Zalo/Messenger để người ấy mở cây thông 3D, xem ảnh kỷ niệm & đọc bức thư Giáng Sinh nhé!'
-                : 'Tạo link bí mật treo sẵn ảnh kỷ niệm & ngôi sao điều ước riêng — không cần đăng nhập.'}
+                ? MODAL_LABELS.coupleCreator.successSubtitle
+                : MODAL_LABELS.coupleCreator.subtitle}
             </p>
           </div>
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             disabled={submitting}
             onClick={handleSafeClose}
           >
@@ -998,13 +1000,13 @@ export function CoupleCreatorModal({
             {qrDataUrl && (
               <div className="qr-frame">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qrDataUrl} alt="Mã QR không gian Noel cặp đôi" />
+                <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
                 <button
                   type="button"
                   className="btn glass btn-sm"
                   onClick={handleDownloadQr}
                 >
-                  ⬇️ Tải mã QR
+                  {COMMON_LABELS.downloadQr}
                 </button>
               </div>
             )}
@@ -1016,7 +1018,7 @@ export function CoupleCreatorModal({
                 className="btn btn-gold"
                 onClick={handleCopy}
               >
-                {copied ? '✓ Đã sao chép!' : '📋 Copy Link'}
+                {copied ? COMMON_LABELS.copiedLink : COMMON_LABELS.copyLink}
               </button>
             </div>
 
@@ -1040,7 +1042,7 @@ export function CoupleCreatorModal({
                 className="btn btn-gold"
                 onClick={handleSafeClose}
               >
-                🎄 Mở không gian 3D ngay →
+                {MODAL_LABELS.coupleCreator.openSpaceCta}
               </Link>
             </div>
           </div>
@@ -1224,7 +1226,7 @@ export function CoupleCreatorModal({
                 disabled={submitting}
                 onClick={handleSafeClose}
               >
-                Huỷ
+                {COMMON_LABELS.cancel}
               </button>
               <button
                 type="submit"
@@ -1234,10 +1236,10 @@ export function CoupleCreatorModal({
                 {submitting ? (
                   <>
                     <span className="btn-inline-spinner" aria-hidden="true" />
-                    Đang tạo link...
+                    {MODAL_LABELS.coupleCreator.submittingBtn}
                   </>
                 ) : (
-                  '💌 Tạo link & Mã QR cho người thương'
+                  MODAL_LABELS.coupleCreator.submitBtn
                 )}
               </button>
             </div>
@@ -1249,8 +1251,8 @@ export function CoupleCreatorModal({
         <ModalBusyOverlay
           label={
             photos.length > 0
-              ? 'Đang tải ảnh kỷ niệm & tạo mã QR...'
-              : 'Đang tạo không gian Noel & mã QR...'
+              ? MODAL_LABELS.coupleCreator.busyWithPhotosOverlay
+              : MODAL_LABELS.coupleCreator.busyDefaultOverlay
           }
         />
       )}
@@ -1588,14 +1590,14 @@ export function WishReaderModal({
             />
             <span>
               {wishes.length > 1
-                ? `Bức thư #${index + 1}/${wishes.length}`
-                : 'Bức thư Giáng Sinh'}
+                ? MODAL_LABELS.wishReader.letterCounter(index + 1, wishes.length)
+                : MODAL_LABELS.wishReader.singleLetterBadge}
             </span>
           </div>
           <button
             type="button"
             className="modal-close vintage-close-btn"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             disabled={isDeletingThis}
             onClick={() => {
               if (!isDeletingThis) onClose();
@@ -1620,10 +1622,10 @@ export function WishReaderModal({
             {wishes.length > 1 ? (
               <div className="wish-nav-group">
                 <button type="button" className="btn glass btn-sm" onClick={goPrev}>
-                  ‹ Thư trước
+                  {MODAL_LABELS.wishReader.prevBtn}
                 </button>
                 <button type="button" className="btn glass btn-sm" onClick={goNext}>
-                  Thư sau ›
+                  {MODAL_LABELS.wishReader.nextBtn}
                 </button>
               </div>
             ) : (
@@ -1638,7 +1640,9 @@ export function WishReaderModal({
                   disabled={isDeletingThis}
                   onClick={() => onDeleteWish(wish.id)}
                 >
-                  {isDeletingThis ? 'Đang xóa...' : '🗑️ Xóa'}
+                  {isDeletingThis
+                    ? COMMON_LABELS.deletingBtn
+                    : COMMON_LABELS.deleteBtn}
                 </button>
               )}
 
@@ -1651,14 +1655,16 @@ export function WishReaderModal({
                     onOpenReply();
                   }}
                 >
-                  🪶 Viết điều ước của bạn
+                  {MODAL_LABELS.wishReader.writeOwnWishBtn}
                 </button>
               )}
             </div>
           </div>
         )}
       </div>
-      {isDeletingThis && <ModalBusyOverlay label="Đang xóa điều ước..." />}
+      {isDeletingThis && (
+        <ModalBusyOverlay label={MODAL_LABELS.wishReader.deletingOverlay} />
+      )}
     </div>
   );
 }
@@ -1715,7 +1721,7 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
       >
         <div className="modal-header">
           <div>
-            <h2>🔗 Chia sẻ không gian Noel đôi</h2>
+            <h2>{MODAL_LABELS.roomShare.title}</h2>
             <p className="modal-subtitle">
               {room.senderName} ❤️ {room.receiverName}
             </p>
@@ -1723,7 +1729,7 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             onClick={onClose}
           >
             ✕
@@ -1734,13 +1740,13 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
           {qrDataUrl && (
             <div className="qr-frame">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="Mã QR phòng Noel" />
+              <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
               <button
                 type="button"
                 className="btn glass btn-sm"
                 onClick={handleDownloadQr}
               >
-                ⬇️ Tải ảnh QR
+                {COMMON_LABELS.downloadQr}
               </button>
             </div>
           )}
@@ -1748,7 +1754,7 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
           <div className="share-link-row">
             <input type="text" readOnly value={shareUrl} />
             <button type="button" className="btn btn-gold" onClick={handleCopy}>
-              {copied ? '✓ Đã copy' : '📋 Copy'}
+              {copied ? COMMON_LABELS.copiedLink : COMMON_LABELS.copyLink}
             </button>
           </div>
         </div>
@@ -1853,11 +1859,11 @@ export function RoomLockOverlay({
         aria-busy={loading}
       >
         <div className="lock-icon">{lockReason === 'time' ? '⏳' : '🔐'}</div>
-        <h2>{title || `Giáng Sinh của ${senderName} & ${receiverName}`}</h2>
+        <h2>{title || MODAL_LABELS.roomLock.defaultTitle(senderName, receiverName)}</h2>
         <p className="modal-subtitle">
           {lockReason === 'time'
-            ? `${senderName} đã chuẩn bị một món quà Noel bí mật dành riêng cho ${receiverName}. Hãy chờ đến đúng khoảnh khắc mở quà nhé!`
-            : `${senderName} đã khóa không gian Noel dành cho ${receiverName} bằng mật mã kỷ niệm.`}
+            ? MODAL_LABELS.roomLock.timeSubtitle(senderName, receiverName)
+            : MODAL_LABELS.roomLock.passcodeSubtitle(senderName, receiverName)}
         </p>
 
         {lockReason === 'time' ? (
@@ -1904,10 +1910,10 @@ export function RoomLockOverlay({
                 {loading ? (
                   <>
                     <span className="btn-inline-spinner" aria-hidden="true" />
-                    Đang mở khóa...
+                    {MODAL_LABELS.roomLock.submittingBtn}
                   </>
                 ) : (
-                  '🎄 Mở không gian Noel'
+                  MODAL_LABELS.roomLock.submitBtn
                 )}
               </button>
             </fieldset>
@@ -1916,11 +1922,13 @@ export function RoomLockOverlay({
 
         <div className="lock-footer">
           <Link href="/" className="link-toggle">
-            ← Về cây thông Giáng Sinh chung
+            {COMMON_LABELS.backToPublicTree}
           </Link>
         </div>
       </div>
-      {loading && <ModalBusyOverlay label="Đang mở khóa không gian Noel..." />}
+      {loading && (
+        <ModalBusyOverlay label={MODAL_LABELS.roomLock.busyOverlay} />
+      )}
     </div>
   );
 }
@@ -1982,16 +1990,14 @@ export function TreePhotoUploadModal({
       );
 
       if (valid.length < picked.length) {
-        setError(
-          'Một số ảnh không thể đọc hoặc định dạng chưa hỗ trợ (hãy dùng JPG, PNG, WebP).'
-        );
+        setError(COMMON_LABELS.photoUnsupportedError);
       }
 
       if (valid.length > 0) {
         setPhotos((prev) => [...prev, ...valid].slice(0, MAX_UPLOAD_PHOTOS));
       }
     } catch {
-      setError('Không thể xử lý ảnh vừa chọn. Vui lòng thử ảnh khác.');
+      setError(COMMON_LABELS.photoProcessError);
     } finally {
       setCompressing(false);
       inputEl.value = '';
@@ -2030,16 +2036,15 @@ export function TreePhotoUploadModal({
       >
         <div className="modal-header">
           <div>
-            <h2>🖼️ Treo ảnh kỷ niệm lên cây thông</h2>
+            <h2>{MODAL_LABELS.treePhotoUpload.title}</h2>
             <p className="modal-subtitle">
-              Chọn tối đa 10 ảnh (5 ảnh mỗi hàng • 2 hàng). Bấm vào từng ảnh để
-              xem preview lớn trước khi treo.
+              {MODAL_LABELS.treePhotoUpload.subtitle}
             </p>
           </div>
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             disabled={applying}
             onClick={handleSafeClose}
           >
@@ -2049,7 +2054,9 @@ export function TreePhotoUploadModal({
 
         <div className="modal-form">
           <div className="field">
-            <span>Đã chọn {photos.length}/10 ảnh</span>
+            <span>
+              Đã chọn {photos.length}/{MAX_UPLOAD_PHOTOS} ảnh
+            </span>
             <PhotoUploadGrid
               photos={photos}
               compressing={compressing}
@@ -2067,7 +2074,7 @@ export function TreePhotoUploadModal({
               disabled={applying}
               onClick={handleSafeClose}
             >
-              Huỷ
+              {COMMON_LABELS.cancel}
             </button>
             <button
               type="button"
@@ -2078,17 +2085,17 @@ export function TreePhotoUploadModal({
               {applying ? (
                 <>
                   <span className="btn-inline-spinner" aria-hidden="true" />
-                  Đang treo ảnh...
+                  {MODAL_LABELS.treePhotoUpload.submittingBtn}
                 </>
               ) : (
-                `🎄 Treo ${photos.length || ''} ảnh lên cây thông`
+                MODAL_LABELS.treePhotoUpload.submitBtn(photos.length)
               )}
             </button>
           </div>
         </div>
       </div>
       {applying && (
-        <ModalBusyOverlay label="Đang treo ảnh kỷ niệm lên cây thông..." />
+        <ModalBusyOverlay label={MODAL_LABELS.treePhotoUpload.busyOverlay} />
       )}
     </div>
   );
@@ -2153,7 +2160,9 @@ function AdminCollapsibleWishText({ text }: { text: string }) {
           className="admin-expand-btn"
           onClick={() => setExpanded((prev) => !prev)}
         >
-          {expanded ? 'Thu gọn ▴' : 'Xem thêm ▾'}
+          {expanded
+            ? MODAL_LABELS.adminWishes.collapseBtn
+            : MODAL_LABELS.adminWishes.expandBtn}
         </button>
       )}
     </div>
@@ -2440,17 +2449,20 @@ export function AdminWishesModal({
       >
         <div className="modal-header">
           <div>
-            <h2>🛡️ Quản lý điều ước &amp; Couple (Admin)</h2>
+            <h2>{MODAL_LABELS.adminWishes.title}</h2>
             <p className="modal-subtitle">
-              Tổng cộng {items.length} điều ước ({publicCount} công khai •{' '}
-              {coupleCount} couple / {coupleRoomsCount} phòng) • Chọn từng mục
-              hoặc xóa hàng loạt.
+              {MODAL_LABELS.adminWishes.subtitle(
+                items.length,
+                publicCount,
+                coupleCount,
+                coupleRoomsCount
+              )}
             </p>
           </div>
           <button
             type="button"
             className="modal-close"
-            aria-label="Đóng"
+            aria-label={COMMON_LABELS.closeAria}
             disabled={isAnyBusy}
             onClick={handleSafeClose}
           >
@@ -2591,12 +2603,12 @@ export function AdminWishesModal({
         {error && <p className="form-error">{error}</p>}
 
         {loading ? (
-          <p className="admin-empty">Đang tải danh sách điều ước...</p>
+          <p className="admin-empty">{MODAL_LABELS.adminWishes.loadingText}</p>
         ) : filtered.length === 0 ? (
           <p className="admin-empty">
             {filter === 'couple' && coupleRoomsCount > 0
-              ? `Còn ${coupleRoomsCount} phòng couple trống (chưa có thư). Bạn có thể bấm "Xóa hết Phòng đôi" để dọn sạch.`
-              : 'Chưa có điều ước nào trong mục này.'}
+              ? MODAL_LABELS.adminWishes.emptyOrphanRoomsText(coupleRoomsCount)
+              : MODAL_LABELS.adminWishes.emptyText}
           </p>
         ) : (
           <div className="admin-wish-list">
@@ -2660,7 +2672,9 @@ export function AdminWishesModal({
                     disabled={isBusy}
                     onClick={() => handleDeleteSingle(item.id)}
                   >
-                    {deletingId === item.id ? 'Đang xóa...' : '🗑️ Xóa'}
+                    {deletingId === item.id
+                      ? COMMON_LABELS.deletingBtn
+                      : COMMON_LABELS.deleteBtn}
                   </button>
                 </div>
               );
@@ -2668,7 +2682,9 @@ export function AdminWishesModal({
           </div>
         )}
       </div>
-      {bulkBusy && <ModalBusyOverlay label="Đang xóa dữ liệu trên Supabase..." />}
+      {bulkBusy && (
+        <ModalBusyOverlay label={MODAL_LABELS.adminWishes.deletingOverlay} />
+      )}
     </div>
   );
 }

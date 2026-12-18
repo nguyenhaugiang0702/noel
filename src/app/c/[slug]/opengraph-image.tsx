@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { SITE_METADATA_LABELS } from '../../../config/labelConst';
 import { fetchRoomBySlug } from '../../../lib/roomDb';
 import { isValidSlug } from '../../../lib/security';
 
@@ -18,9 +19,10 @@ export default async function CoupleRoomOgImage({
   const { slug } = await params;
   const room = isValidSlug(slug) ? await fetchRoomBySlug(slug) : null;
 
-  const sender = room?.sender_name || 'Người thương';
-  const receiver = room?.receiver_name || 'Bạn';
-  const headline = room?.title || 'Lời Chúc Giáng Sinh Bí Mật';
+  const ogLabels = SITE_METADATA_LABELS.coupleRoomOg;
+  const sender = room?.sender_name || ogLabels.defaultSender;
+  const receiver = room?.receiver_name || ogLabels.defaultReceiver;
+  const headline = room?.title || ogLabels.defaultHeadline;
 
   return new ImageResponse(
     (
@@ -66,7 +68,7 @@ export default async function CoupleRoomOgImage({
             marginBottom: '26px',
           }}
         >
-          <span>NOEL 3D • NGÔI SAO ĐIỀU ƯỚC</span>
+          <span>{ogLabels.badge}</span>
         </div>
 
         <div
@@ -108,7 +110,7 @@ export default async function CoupleRoomOgImage({
             fontWeight: 700,
           }}
         >
-          Chạm để mở cây thông 3D &amp; đọc điều ước dành riêng cho bạn
+          {ogLabels.cta}
         </div>
       </div>
     ),
