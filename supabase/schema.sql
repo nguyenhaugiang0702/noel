@@ -25,7 +25,7 @@ create table if not exists public.wishes (
   recipient_name text check (recipient_name is null or char_length(recipient_name) <= 40),
   message text not null check (char_length(message) between 1 and 280),
   star_color text not null default 'gold'
-    check (star_color in ('gold', 'rose', 'ice', 'emerald', 'lavender')),
+    check (star_color in ('gold', 'red', 'rose', 'amber', 'emerald', 'ice', 'lavender', 'pearl')),
   is_public boolean not null default false,
   created_at timestamptz not null default now()
 );
