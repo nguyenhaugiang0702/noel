@@ -30,13 +30,6 @@ export const RATE_LIMIT_CONFIG = {
     },
     windowMs: 60 * 60 * 1000,
   },
-  /** Thả lời chúc trong phòng đôi (POST /api/rooms/[slug]/wishes): mặc định 15 lượt / 1 giờ */
-  roomWish: {
-    get maxRequests(): number {
-      return parsePositiveIntEnv(process.env.RATE_LIMIT_ROOM_WISH_MAX, 15);
-    },
-    windowMs: 60 * 60 * 1000,
-  },
   /** Thử nhập mật mã phòng đôi (POST /api/rooms/[slug]/unlock): mặc định 12 lượt / 15 phút */
   roomUnlock: {
     get maxRequests(): number {

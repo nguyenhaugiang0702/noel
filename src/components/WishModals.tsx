@@ -459,33 +459,23 @@ function PhotoUploadGrid({
 }
 
 /* ============================================================================
- * 1. Wish Composer Modal (Public Sky or Couple Room Reply)
+ * 1. Wish Composer Modal (Public Sky)
  * ========================================================================== */
 interface WishComposerModalProps {
-  mode: 'public' | 'couple';
-  roomSlug?: string;
-  defaultAuthor?: string;
-  defaultRecipient?: string;
   supabaseConfigured: boolean;
   onClose: () => void;
   onWishCreated: (wish: WishItem, isLocalPreview?: boolean) => void;
 }
 
 export function WishComposerModal({
-  mode,
-  roomSlug,
-  defaultAuthor = '',
-  defaultRecipient = '',
   supabaseConfigured,
   onClose,
   onWishCreated,
 }: WishComposerModalProps) {
-  const [authorName, setAuthorName] = useState(defaultAuthor);
-  const [recipientName, setRecipientName] = useState(defaultRecipient);
+  const [authorName, setAuthorName] = useState('');
+  const [recipientName, setRecipientName] = useState('');
   const [message, setMessage] = useState('');
-  const [starColor, setStarColor] = useState<StarColor>(
-    mode === 'couple' ? 'rose' : 'gold'
-  );
+  const [starColor, setStarColor] = useState<StarColor>('gold');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -508,12 +498,7 @@ export function WishComposerModal({
 
     setSubmitting(true);
     try {
-      const endpoint =
-        mode === 'couple' && roomSlug
-          ? `/api/rooms/${encodeURIComponent(roomSlug)}/wishes`
-          : '/api/public-wishes';
-
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/public-wishes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -534,8 +519,7 @@ export function WishComposerModal({
       if (
         res.status === 503 &&
         data.configured === false &&
-        !data.wrongKeyType &&
-        mode === 'public'
+        !data.wrongKeyType
       ) {
         onWishCreated(
           {
@@ -577,15 +561,10 @@ export function WishComposerModal({
       >
         <div className="modal-header">
           <div>
-            <h2>
-              {mode === 'couple'
-                ? '💌 Thả điều ước vào không gian đôi'
-                : '✨ Thả ngôi sao điều ước lên bầu trời'}
-            </h2>
+            <h2>✨ Thả ngôi sao điều ước lên bầu trời</h2>
             <p className="modal-subtitle">
-              {mode === 'couple'
-                ? 'Ngôi sao lời chúc sẽ bay xoắn ốc lên cây thông của riêng hai bạn.'
-                : 'Lời chúc công khai sẽ hóa thành ngôi sao phát sáng trôi quanh cây thông Noel.'}
+              Lời chúc công khai sẽ hóa thành ngôi sao phát sáng trôi quanh cây
+              thông Noel.
             </p>
           </div>
           <button
@@ -598,7 +577,7 @@ export function WishComposerModal({
           </button>
         </div>
 
-        {!supabaseConfigured && mode === 'public' && (
+        {!supabaseConfigured && (
           <div className="modal-notice">
             ℹ️ Chưa điền khóa Supabase trong <code>.env.local</code> — điều ước
             sẽ hiển thị thử trực tiếp trong cảnh 3D (chưa lưu DB).
@@ -620,9 +599,7 @@ export function WishComposerModal({
             </label>
 
             <label className="field">
-              <span>
-                Gửi đến {mode === 'couple' ? '' : '(tuỳ chọn)'}
-              </span>
+              <span>Gửi đến (tuỳ chọn)</span>
               <input
                 type="text"
                 maxLength={40}
@@ -636,18 +613,11 @@ export function WishComposerModal({
           <label className="field">
             <span>
               Lời chúc / Điều ước * ({message.length}/
-              {mode === 'couple'
-                ? WISH_TEXT_LIMITS.coupleMessageMax
-                : WISH_TEXT_LIMITS.publicMessageMax}
-              )
+              {WISH_TEXT_LIMITS.publicMessageMax})
             </span>
             <AutoGrowTextarea
-              rows={mode === 'couple' ? 4 : 3}
-              maxLength={
-                mode === 'couple'
-                  ? WISH_TEXT_LIMITS.coupleMessageMax
-                  : WISH_TEXT_LIMITS.publicMessageMax
-              }
+              rows={3}
+              maxLength={WISH_TEXT_LIMITS.publicMessageMax}
               placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -825,7 +795,7 @@ export function CoupleCreatorModal({
       return;
     }
     if (message.trim().length < 3) {
-      setError('Hãy viết lời chúc Giáng Sinh đầu tiên cho người ấy.');
+      setError('Hãy viết lời chúc Giáng Sinh gửi tới người ấy.');
       return;
     }
     if (passcode.trim() && !/^[a-zA-Z0-9]{4,12}$/.test(passcode.trim())) {
@@ -919,7 +889,7 @@ export function CoupleCreatorModal({
             </h2>
             <p className="modal-subtitle">
               {createdSlug
-                ? 'Gửi đường link hoặc mã QR này qua Zalo/Messenger để người ấy mở điều ước & thả lời chúc hồi đáp!'
+                ? 'Gửi đường link hoặc mã QR này qua Zalo/Messenger để người ấy mở cây thông 3D, xem ảnh kỷ niệm & đọc bức thư Giáng Sinh nhé!'
                 : 'Tạo link bí mật treo sẵn ảnh kỷ niệm & ngôi sao điều ước riêng — không cần đăng nhập.'}
             </p>
           </div>
@@ -1038,7 +1008,7 @@ export function CoupleCreatorModal({
 
             <label className="field">
               <span>
-                Điều ước / Lời nhắn đầu tiên * ({message.length}/
+                Lời chúc / Bức thư gửi người ấy * ({message.length}/
                 {WISH_TEXT_LIMITS.coupleMessageMax})
               </span>
               <AutoGrowTextarea
@@ -1435,19 +1405,17 @@ function WishOpeningFxCanvas({
 interface WishReaderModalProps {
   wishes: WishItem[];
   activeWishId: string;
-  isCoupleRoom: boolean;
   canDelete?: boolean;
   deletingId?: string | null;
   onDeleteWish?: (id: string) => Promise<void>;
   onSelectWish: (id: string) => void;
   onClose: () => void;
-  onOpenReply: () => void;
+  onOpenReply?: () => void;
 }
 
 export function WishReaderModal({
   wishes,
   activeWishId,
-  isCoupleRoom,
   canDelete = false,
   deletingId = null,
   onDeleteWish,
@@ -1465,6 +1433,8 @@ export function WishReaderModal({
   const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
   const isSampleWish = wish.id.startsWith('sample-') || wish.id.startsWith('local-');
   const isDeletingThis = deletingId === wish.id;
+  const showDeleteBtn = Boolean(canDelete && onDeleteWish && !isSampleWish);
+  const showFooter = wishes.length > 1 || showDeleteBtn || Boolean(onOpenReply);
 
   function goPrev(): void {
     const prevIdx = (index - 1 + wishes.length) % wishes.length;
@@ -1507,7 +1477,9 @@ export function WishReaderModal({
               }}
             />
             <span>
-              Bức thư #{index + 1}/{wishes.length}
+              {wishes.length > 1
+                ? `Bức thư #${index + 1}/${wishes.length}`
+                : 'Bức thư Giáng Sinh'}
             </span>
           </div>
           <button
@@ -1530,44 +1502,48 @@ export function WishReaderModal({
           accentGlow={colorSpec.glowHex}
         />
 
-        <div className="wish-reader-footer vintage-letter-footer wish-reveal-3">
-          {wishes.length > 1 ? (
-            <div className="wish-nav-group">
-              <button type="button" className="btn glass btn-sm" onClick={goPrev}>
-                ‹ Thư trước
-              </button>
-              <button type="button" className="btn glass btn-sm" onClick={goNext}>
-                Thư sau ›
-              </button>
-            </div>
-          ) : (
-            <div />
-          )}
-
-          <div className="wish-footer-actions">
-            {canDelete && onDeleteWish && !isSampleWish && (
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                disabled={isDeletingThis}
-                onClick={() => onDeleteWish(wish.id)}
-              >
-                {isDeletingThis ? 'Đang xóa...' : '🗑️ Xóa'}
-              </button>
+        {showFooter && (
+          <div className="wish-reader-footer vintage-letter-footer wish-reveal-3">
+            {wishes.length > 1 ? (
+              <div className="wish-nav-group">
+                <button type="button" className="btn glass btn-sm" onClick={goPrev}>
+                  ‹ Thư trước
+                </button>
+                <button type="button" className="btn glass btn-sm" onClick={goNext}>
+                  Thư sau ›
+                </button>
+              </div>
+            ) : (
+              <div />
             )}
 
-            <button
-              type="button"
-              className="btn btn-gold btn-sm"
-              onClick={() => {
-                onClose();
-                onOpenReply();
-              }}
-            >
-              {isCoupleRoom ? '💌 Viết thư hồi đáp' : '🪶 Viết điều ước của bạn'}
-            </button>
+            <div className="wish-footer-actions">
+              {showDeleteBtn && onDeleteWish && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={isDeletingThis}
+                  onClick={() => onDeleteWish(wish.id)}
+                >
+                  {isDeletingThis ? 'Đang xóa...' : '🗑️ Xóa'}
+                </button>
+              )}
+
+              {onOpenReply && (
+                <button
+                  type="button"
+                  className="btn btn-gold btn-sm"
+                  onClick={() => {
+                    onClose();
+                    onOpenReply();
+                  }}
+                >
+                  🪶 Viết điều ước của bạn
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

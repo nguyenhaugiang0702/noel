@@ -496,22 +496,13 @@ export default function NoelExperience({
           {isCoupleRoom ? (
             <>
               {coupleRoom && (
-                <>
-                  <button
-                    className="btn btn-rose"
-                    type="button"
-                    onClick={() => setShowWishComposer(true)}
-                  >
-                    <span>💌</span> Thả lời chúc đôi
-                  </button>
-                  <button
-                    className="btn glass"
-                    type="button"
-                    onClick={() => setShowRoomShare(true)}
-                  >
-                    <span>🔗</span> Chia sẻ / QR
-                  </button>
-                </>
+                <button
+                  className="btn glass"
+                  type="button"
+                  onClick={() => setShowRoomShare(true)}
+                >
+                  <span>🔗</span> Chia sẻ / QR
+                </button>
               )}
               <Link href="/" className="btn glass">
                 <span>🎄</span> Sảnh chung
@@ -583,12 +574,8 @@ export default function NoelExperience({
       </header>
 
       {/* Modals & Room Gates */}
-      {showWishComposer && (
+      {!isCoupleRoom && showWishComposer && (
         <WishComposerModal
-          mode={isCoupleRoom ? 'couple' : 'public'}
-          roomSlug={roomSlug}
-          defaultAuthor={coupleRoom?.receiverName || ''}
-          defaultRecipient={coupleRoom?.senderName || ''}
           supabaseConfigured={supabaseConfigured}
           onClose={() => setShowWishComposer(false)}
           onWishCreated={handleWishCreated}
@@ -620,7 +607,6 @@ export default function NoelExperience({
         <WishReaderModal
           wishes={wishes}
           activeWishId={readingWishId}
-          isCoupleRoom={isCoupleRoom}
           canDelete={isAdmin}
           deletingId={deletingWishId}
           onDeleteWish={handleAdminDeleteWish}
@@ -630,7 +616,9 @@ export default function NoelExperience({
             setReadingWishId(id);
           }}
           onClose={() => setReadingWishId(null)}
-          onOpenReply={() => setShowWishComposer(true)}
+          onOpenReply={
+            isCoupleRoom ? undefined : () => setShowWishComposer(true)
+          }
         />
       )}
 
