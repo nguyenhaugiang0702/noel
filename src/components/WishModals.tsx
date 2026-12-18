@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import {
@@ -81,7 +82,7 @@ function PhotoUploadGrid({
     <>
       <div className="photo-upload-grid">
         {photos.map((p, idx) => (
-          <div className="photo-thumb" key={p.previewUrl}>
+          <div className="photo-thumb" key={p.id}>
             <button
               type="button"
               className="photo-thumb-preview-btn"
@@ -123,76 +124,80 @@ function PhotoUploadGrid({
         )}
       </div>
 
-      {activePhoto && previewIdx !== null && (
-        <div
-          className="photo-lightbox-backdrop"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPreviewIdx(null);
-          }}
-        >
+      {activePhoto &&
+        previewIdx !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="photo-lightbox-card glass"
-            onClick={(e) => e.stopPropagation()}
+            className="photo-lightbox-backdrop"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreviewIdx(null);
+            }}
           >
-            <div className="photo-lightbox-top">
-              <span className="photo-lightbox-title">
-                Ảnh #{previewIdx + 1}/{photos.length} — {activePhoto.title}
-              </span>
-              <button
-                type="button"
-                className="modal-close"
-                aria-label="Đóng xem ảnh"
-                onClick={() => setPreviewIdx(null)}
-              >
-                ✕
-              </button>
-            </div>
+            <div
+              className="photo-lightbox-card glass"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="photo-lightbox-top">
+                <span className="photo-lightbox-title">
+                  Ảnh #{previewIdx + 1}/{photos.length} — {activePhoto.title}
+                </span>
+                <button
+                  type="button"
+                  className="modal-close"
+                  aria-label="Đóng xem ảnh"
+                  onClick={() => setPreviewIdx(null)}
+                >
+                  ✕
+                </button>
+              </div>
 
-            <div className="photo-lightbox-stage">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={activePhoto.previewUrl} alt={activePhoto.title} />
-            </div>
+              <div className="photo-lightbox-stage">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={activePhoto.previewUrl} alt={activePhoto.title} />
+              </div>
 
-            <div className="photo-lightbox-footer">
-              {photos.length > 1 ? (
-                <div className="wish-nav-group">
-                  <button
-                    type="button"
-                    className="btn glass btn-sm"
-                    onClick={() =>
-                      setPreviewIdx(
-                        (previewIdx - 1 + photos.length) % photos.length
-                      )
-                    }
-                  >
-                    ‹ Trước
-                  </button>
-                  <button
-                    type="button"
-                    className="btn glass btn-sm"
-                    onClick={() =>
-                      setPreviewIdx((previewIdx + 1) % photos.length)
-                    }
-                  >
-                    Sau ›
-                  </button>
-                </div>
-              ) : (
-                <div />
-              )}
+              <div className="photo-lightbox-footer">
+                {photos.length > 1 ? (
+                  <div className="wish-nav-group">
+                    <button
+                      type="button"
+                      className="btn glass btn-sm"
+                      onClick={() =>
+                        setPreviewIdx(
+                          (previewIdx - 1 + photos.length) % photos.length
+                        )
+                      }
+                    >
+                      ‹ Trước
+                    </button>
+                    <button
+                      type="button"
+                      className="btn glass btn-sm"
+                      onClick={() =>
+                        setPreviewIdx((previewIdx + 1) % photos.length)
+                      }
+                    >
+                      Sau ›
+                    </button>
+                  </div>
+                ) : (
+                  <div />
+                )}
 
-              <button
-                type="button"
-                className="btn glass btn-sm"
-                onClick={() => handleRemove(previewIdx)}
-              >
-                🗑️ Xóa ảnh này
-              </button>
+                <button
+                  type="button"
+                  className="btn glass btn-sm"
+                  onClick={() => handleRemove(previewIdx)}
+                >
+                  🗑️ Xóa ảnh này
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
@@ -456,6 +461,7 @@ export function CoupleCreatorModal({
 
   // Share step state after creation
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
+  const [uploadedPhotoWarning, setUploadedPhotoWarning] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -470,7 +476,11 @@ export function CoupleCreatorModal({
 
   useEffect(() => {
     return () => {
-      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      photosRef.current.forEach((p) => {
+        if (p.previewUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(p.previewUrl);
+        }
+      });
     };
   }, []);
 
@@ -488,31 +498,45 @@ export function CoupleCreatorModal({
   async function handlePhotosSelect(
     e: ChangeEvent<HTMLInputElement>
   ): Promise<void> {
-    const fileList = e.target.files;
+    const inputEl = e.currentTarget;
+    const fileList = inputEl.files;
     if (!fileList?.length) return;
     setError('');
     setCompressing(true);
 
-    const remaining = Math.max(0, 10 - photos.length);
-    const picked = Array.from(fileList).slice(0, remaining);
-    const compressed = await Promise.all(
-      picked.map((file) => compressImageFile(file))
-    );
-    const valid = compressed.filter(
-      (item): item is CompressedPhotoResult => item !== null
-    );
+    try {
+      const remaining = Math.max(0, 10 - photos.length);
+      const picked = Array.from(fileList).slice(0, remaining);
+      const compressed = await Promise.all(
+        picked.map((file) => compressImageFile(file))
+      );
+      const valid = compressed.filter(
+        (item): item is CompressedPhotoResult => item !== null
+      );
 
-    setPhotos((prev) => [...prev, ...valid].slice(0, 10));
-    setCompressing(false);
-    e.target.value = '';
+      if (valid.length < picked.length) {
+        setError(
+          'Một số ảnh không thể đọc hoặc định dạng chưa hỗ trợ (hãy dùng JPG, PNG, WebP).'
+        );
+      }
+
+      if (valid.length > 0) {
+        setPhotos((prev) => [...prev, ...valid].slice(0, 10));
+      }
+    } catch {
+      setError('Không thể xử lý ảnh vừa chọn. Vui lòng thử ảnh khác.');
+    } finally {
+      setCompressing(false);
+      inputEl.value = '';
+    }
   }
 
   function removePhoto(index: number): void {
-    setPhotos((prev) => {
-      const removed = prev[index];
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      return prev.filter((_, i) => i !== index);
-    });
+    const removed = photos[index];
+    if (removed?.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(removed.previewUrl);
+    }
+    setPhotos((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function handleCreate(e: FormEvent): Promise<void> {
@@ -562,7 +586,11 @@ export function CoupleCreatorModal({
         method: 'POST',
         body: formData,
       });
-      const data = (await res.json()) as { slug?: string; error?: string };
+      const data = (await res.json()) as {
+        slug?: string;
+        error?: string;
+        uploadedPhotoCount?: number;
+      };
 
       if (!res.ok || !data.slug) {
         setError(data.error || 'Không thể tạo không gian cặp đôi. Thử lại nhé!');
@@ -570,6 +598,9 @@ export function CoupleCreatorModal({
         return;
       }
 
+      setUploadedPhotoWarning(
+        photos.length > 0 && (data.uploadedPhotoCount ?? 0) === 0
+      );
       setCreatedSlug(data.slug);
       setSubmitting(false);
     } catch {
@@ -663,6 +694,13 @@ export function CoupleCreatorModal({
               <p className="modal-hint-note">
                 🔐 Mật mã mở khóa đã đặt: <strong>{passcode.trim()}</strong>{' '}
                 (nhớ gợi ý nhẹ cho người ấy nhé!)
+              </p>
+            )}
+
+            {uploadedPhotoWarning && (
+              <p className="modal-notice">
+                ⚠️ Link đã được tạo nhưng ảnh chưa tải lên được Supabase Storage
+                (hãy kiểm tra bucket <code>couple-photos</code> trong Supabase).
               </p>
             )}
 
@@ -1504,6 +1542,7 @@ export function TreePhotoUploadModal({
   const photosRef = useRef<CompressedPhotoResult[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     photosRef.current = photos;
@@ -1511,35 +1550,54 @@ export function TreePhotoUploadModal({
 
   useEffect(() => {
     return () => {
-      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      photosRef.current.forEach((p) => {
+        if (p.previewUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(p.previewUrl);
+        }
+      });
     };
   }, []);
 
   async function handleSelect(e: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const fileList = e.target.files;
+    const inputEl = e.currentTarget;
+    const fileList = inputEl.files;
     if (!fileList?.length) return;
+    setError('');
     setCompressing(true);
 
-    const remaining = Math.max(0, MAX_UPLOAD_PHOTOS - photos.length);
-    const picked = Array.from(fileList).slice(0, remaining);
-    const compressed = await Promise.all(
-      picked.map((file) => compressImageFile(file))
-    );
-    const valid = compressed.filter(
-      (item): item is CompressedPhotoResult => item !== null
-    );
+    try {
+      const remaining = Math.max(0, MAX_UPLOAD_PHOTOS - photos.length);
+      const picked = Array.from(fileList).slice(0, remaining);
+      const compressed = await Promise.all(
+        picked.map((file) => compressImageFile(file))
+      );
+      const valid = compressed.filter(
+        (item): item is CompressedPhotoResult => item !== null
+      );
 
-    setPhotos((prev) => [...prev, ...valid].slice(0, MAX_UPLOAD_PHOTOS));
-    setCompressing(false);
-    e.target.value = '';
+      if (valid.length < picked.length) {
+        setError(
+          'Một số ảnh không thể đọc hoặc định dạng chưa hỗ trợ (hãy dùng JPG, PNG, WebP).'
+        );
+      }
+
+      if (valid.length > 0) {
+        setPhotos((prev) => [...prev, ...valid].slice(0, MAX_UPLOAD_PHOTOS));
+      }
+    } catch {
+      setError('Không thể xử lý ảnh vừa chọn. Vui lòng thử ảnh khác.');
+    } finally {
+      setCompressing(false);
+      inputEl.value = '';
+    }
   }
 
   function handleRemove(index: number): void {
-    setPhotos((prev) => {
-      const removed = prev[index];
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      return prev.filter((_, i) => i !== index);
-    });
+    const removed = photos[index];
+    if (removed?.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(removed.previewUrl);
+    }
+    setPhotos((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function handleConfirm(): Promise<void> {
@@ -1586,6 +1644,8 @@ export function TreePhotoUploadModal({
               onRemovePhoto={handleRemove}
             />
           </div>
+
+          {error && <p className="form-error">{error}</p>}
 
           <div className="modal-actions">
             <button type="button" className="btn glass" onClick={onClose}>
