@@ -118,6 +118,18 @@ body {
   background: linear-gradient(135deg, #ff638d, #d91e53);
 }
 
+.btn-danger {
+  background: rgba(230, 57, 70, 0.2);
+  border: 1px solid rgba(255, 107, 118, 0.58);
+  color: #ffb8bf;
+}
+
+.btn-danger:hover {
+  background: rgba(230, 57, 70, 0.36);
+  border-color: #ff6b76;
+  color: #ffffff;
+}
+
 .btn.active-toggle {
   border-color: #80ed99;
   color: #b7ffca;
@@ -945,6 +957,128 @@ body {
 .wish-nav-group {
   display: flex;
   gap: 6px;
+}
+
+.wish-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Admin Wishes Management Modal */
+.admin-modal-card {
+  width: min(680px, 100%);
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.admin-tab {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.admin-tab.active {
+  background: rgba(255, 209, 102, 0.18);
+  border-color: rgba(255, 209, 102, 0.65);
+  color: #ffe8a3;
+}
+
+.admin-empty {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 28px 12px;
+}
+
+.admin-wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.admin-wish-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-wish-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-wish-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 5px;
+  font-size: 0.8rem;
+}
+
+.admin-wish-meta strong {
+  color: #fff6de;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-room-chip {
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 107, 157, 0.18);
+  border: 1px solid rgba(255, 122, 162, 0.5);
+  color: #ffc2d4;
+  text-decoration: none;
+}
+
+.admin-room-chip:hover {
+  background: rgba(255, 107, 157, 0.32);
+}
+
+.admin-public-chip {
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(76, 201, 240, 0.15);
+  border: 1px solid rgba(76, 201, 240, 0.45);
+  color: #9de8ff;
+}
+
+.admin-wish-text {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #e9f0ff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-del-btn {
+  flex-shrink: 0;
 }
 
 /* Lock Gate & Countdown */

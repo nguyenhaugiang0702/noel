@@ -16,6 +16,28 @@ export function isValidSlug(slug: string): boolean {
   return /^[a-z0-9_-]{5,24}$/i.test(slug);
 }
 
+export function isValidUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    id
+  );
+}
+
+export function createAdminToken(): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update('noel-3d-admin-giang-v1')
+    .digest('hex');
+}
+
+export function verifyAdminToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  const expected = createAdminToken();
+  const a = Buffer.from(token);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function sanitizeText(value: unknown, maxLength: number): string {
   if (typeof value !== 'string') return '';
   return value

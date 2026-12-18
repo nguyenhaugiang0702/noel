@@ -1082,6 +1082,9 @@ interface WishReaderModalProps {
   wishes: WishItem[];
   activeWishId: string;
   isCoupleRoom: boolean;
+  canDelete?: boolean;
+  deletingId?: string | null;
+  onDeleteWish?: (id: string) => Promise<void>;
   onSelectWish: (id: string) => void;
   onClose: () => void;
   onOpenReply: () => void;
@@ -1091,6 +1094,9 @@ export function WishReaderModal({
   wishes,
   activeWishId,
   isCoupleRoom,
+  canDelete = false,
+  deletingId = null,
+  onDeleteWish,
   onSelectWish,
   onClose,
   onOpenReply,
@@ -1103,6 +1109,8 @@ export function WishReaderModal({
   if (!wish) return null;
 
   const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
+  const isSampleWish = wish.id.startsWith('sample-') || wish.id.startsWith('local-');
+  const isDeletingThis = deletingId === wish.id;
 
   function goPrev(): void {
     const prevIdx = (index - 1 + wishes.length) % wishes.length;
@@ -1207,16 +1215,29 @@ export function WishReaderModal({
             <div />
           )}
 
-          <button
-            type="button"
-            className="btn btn-gold btn-sm"
-            onClick={() => {
-              onClose();
-              onOpenReply();
-            }}
-          >
-            {isCoupleRoom ? '💌 Thả lời chúc hồi đáp' : '✨ Thả điều ước của bạn'}
-          </button>
+          <div className="wish-footer-actions">
+            {canDelete && onDeleteWish && !isSampleWish && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={isDeletingThis}
+                onClick={() => onDeleteWish(wish.id)}
+              >
+                {isDeletingThis ? 'Đang xóa...' : '🗑️ Xóa'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-gold btn-sm"
+              onClick={() => {
+                onClose();
+                onOpenReply();
+              }}
+            >
+              {isCoupleRoom ? '💌 Thả lời chúc hồi đáp' : '✨ Thả điều ước của bạn'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1582,6 +1603,215 @@ export function TreePhotoUploadModal({
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 7. Admin Wishes Management Modal (Only accessible on /ad/giang)
+ * ========================================================================== */
+interface AdminWishRecord extends WishItem {
+  roomSlug: string | null;
+  roomLabel: string | null;
+}
+
+interface AdminWishesModalProps {
+  adminToken: string;
+  onClose: () => void;
+  onWishDeleted: (wishId: string) => void;
+}
+
+export function AdminWishesModal({
+  adminToken,
+  onClose,
+  onWishDeleted,
+}: AdminWishesModalProps) {
+  const [items, setItems] = useState<AdminWishRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | 'public' | 'couple'>('all');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAll(): Promise<void> {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch('/api/admin/wishes', {
+          headers: { 'x-admin-token': adminToken },
+          cache: 'no-store',
+        });
+        const data = (await res.json()) as {
+          wishes?: AdminWishRecord[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(data.error || 'Không tải được danh sách điều ước.');
+          setLoading(false);
+          return;
+        }
+        setItems(Array.isArray(data.wishes) ? data.wishes : []);
+        setLoading(false);
+      } catch {
+        if (!cancelled) {
+          setError('Lỗi kết nối mạng khi tải danh sách điều ước.');
+          setLoading(false);
+        }
+      }
+    }
+    loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken]);
+
+  async function handleDelete(id: string): Promise<void> {
+    setError('');
+    setDeletingId(id);
+    try {
+      const res = await fetch(`/api/admin/wishes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-token': adminToken },
+      });
+      const data = (await res.json()) as { deleted?: boolean; error?: string };
+      if (!res.ok || !data.deleted) {
+        setError(data.error || 'Không thể xóa điều ước này.');
+        setDeletingId(null);
+        return;
+      }
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      onWishDeleted(id);
+      setDeletingId(null);
+    } catch {
+      setError('Lỗi kết nối khi xóa điều ước.');
+      setDeletingId(null);
+    }
+  }
+
+  const filtered = useMemo(() => {
+    if (filter === 'public') return items.filter((w) => w.isPublic);
+    if (filter === 'couple') return items.filter((w) => !w.isPublic);
+    return items;
+  }, [items, filter]);
+
+  const publicCount = useMemo(
+    () => items.filter((w) => w.isPublic).length,
+    [items]
+  );
+  const coupleCount = items.length - publicCount;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card modal-card-wide admin-modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h2>🛡️ Quản lý điều ước (Admin)</h2>
+            <p className="modal-subtitle">
+              Tổng cộng {items.length} điều ước trên Supabase • Bấm nút Xóa để
+              gỡ ngay khỏi hệ thống &amp; cảnh 3D.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="admin-tabs">
+          <button
+            type="button"
+            className={`admin-tab ${filter === 'all' ? 'active' : ''}`}
+            onClick={() => setFilter('all')}
+          >
+            Tất cả ({items.length})
+          </button>
+          <button
+            type="button"
+            className={`admin-tab ${filter === 'public' ? 'active' : ''}`}
+            onClick={() => setFilter('public')}
+          >
+            ✨ Bầu trời chung ({publicCount})
+          </button>
+          <button
+            type="button"
+            className={`admin-tab ${filter === 'couple' ? 'active' : ''}`}
+            onClick={() => setFilter('couple')}
+          >
+            💌 Phòng đôi ({coupleCount})
+          </button>
+        </div>
+
+        {error && <p className="form-error">{error}</p>}
+
+        {loading ? (
+          <p className="admin-empty">Đang tải danh sách điều ước...</p>
+        ) : filtered.length === 0 ? (
+          <p className="admin-empty">Chưa có điều ước nào trong mục này.</p>
+        ) : (
+          <div className="admin-wish-list">
+            {filtered.map((item) => {
+              const spec =
+                STAR_COLOR_SPECS[item.starColor] ?? STAR_COLOR_SPECS.gold;
+              const isBusy = deletingId === item.id;
+              return (
+                <div className="admin-wish-row" key={item.id}>
+                  <div className="admin-wish-main">
+                    <div className="admin-wish-meta">
+                      <span
+                        className="color-dot"
+                        style={{
+                          background: spec.hex,
+                          boxShadow: `0 0 8px ${spec.glowHex}`,
+                        }}
+                      />
+                      <strong>
+                        {item.recipientName
+                          ? `${item.authorName} → ${item.recipientName}`
+                          : item.authorName}
+                      </strong>
+                      {item.roomSlug ? (
+                        <Link
+                          href={`/c/${item.roomSlug}`}
+                          className="admin-room-chip"
+                          onClick={onClose}
+                        >
+                          💌 /c/{item.roomSlug}
+                        </Link>
+                      ) : (
+                        <span className="admin-public-chip">Công khai</span>
+                      )}
+                      <span className="wish-date">
+                        {formatVietnameseDate(item.createdAt)}
+                      </span>
+                    </div>
+                    <p className="admin-wish-text">{item.message}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm admin-del-btn"
+                    disabled={isBusy}
+                    onClick={() => handleDelete(item.id)}
+                  >
+                    {isBusy ? 'Đang xóa...' : '🗑️ Xóa'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

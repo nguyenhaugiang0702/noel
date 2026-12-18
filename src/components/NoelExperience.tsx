@@ -23,6 +23,7 @@ import {
   type WishItem,
 } from '../lib/wishTypes';
 import {
+  AdminWishesModal,
   CoupleCreatorModal,
   RoomLockOverlay,
   RoomShareModal,
@@ -45,10 +46,15 @@ interface LockedRoomMeta {
 
 export interface NoelExperienceProps {
   roomSlug?: string;
+  adminToken?: string;
 }
 
-export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
+export default function NoelExperience({
+  roomSlug,
+  adminToken,
+}: NoelExperienceProps) {
   const isCoupleRoom = Boolean(roomSlug);
+  const isAdmin = Boolean(adminToken);
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
   const photoMgrRef = useRef<PhotoFrameManager | null>(null);
@@ -69,6 +75,8 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
   const [showCoupleCreator, setShowCoupleCreator] = useState(false);
   const [showPhotoUploader, setShowPhotoUploader] = useState(false);
   const [showRoomShare, setShowRoomShare] = useState(false);
+  const [showAdminManager, setShowAdminManager] = useState(false);
+  const [deletingWishId, setDeletingWishId] = useState<string | null>(null);
   const [readingWishId, setReadingWishId] = useState<string | null>(null);
 
   const applyUnlockedRoomData = useCallback(
@@ -317,6 +325,43 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
     chimeRef.current?.playWishLaunch();
   }
 
+  function applyLocalWishRemoval(wishId: string): void {
+    wishMgrRef.current?.removeWish(wishId);
+    setWishes((prev) => {
+      const idx = prev.findIndex((w) => w.id === wishId);
+      const nextList = prev.filter((w) => w.id !== wishId);
+      if (readingWishId === wishId) {
+        if (nextList.length === 0) {
+          setReadingWishId(null);
+        } else {
+          const nextPick = nextList[Math.min(idx, nextList.length - 1)];
+          setReadingWishId(nextPick?.id ?? null);
+        }
+      }
+      return nextList;
+    });
+  }
+
+  async function handleAdminDeleteWish(wishId: string): Promise<void> {
+    if (!adminToken) return;
+    setDeletingWishId(wishId);
+    try {
+      const res = await fetch(
+        `/api/admin/wishes/${encodeURIComponent(wishId)}`,
+        {
+          method: 'DELETE',
+          headers: { 'x-admin-token': adminToken },
+        }
+      );
+      const data = (await res.json()) as { deleted?: boolean };
+      if (res.ok && data.deleted) {
+        applyLocalWishRemoval(wishId);
+      }
+    } finally {
+      setDeletingWishId(null);
+    }
+  }
+
   return (
     <>
       <div id="scene-container" ref={sceneContainerRef} />
@@ -375,6 +420,16 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
             </>
           )}
 
+          {isAdmin && (
+            <button
+              className="btn btn-danger"
+              type="button"
+              onClick={() => setShowAdminManager(true)}
+            >
+              <span>🛡️</span> Quản lý điều ước
+            </button>
+          )}
+
           <button
             className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
             type="button"
@@ -424,6 +479,9 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
           wishes={wishes}
           activeWishId={readingWishId}
           isCoupleRoom={isCoupleRoom}
+          canDelete={isAdmin}
+          deletingId={deletingWishId}
+          onDeleteWish={handleAdminDeleteWish}
           onSelectWish={(id) => {
             wishMgrRef.current?.triggerWishOpenBurst(id);
             chimeRef.current?.playWishOpen();
@@ -431,6 +489,14 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
           }}
           onClose={() => setReadingWishId(null)}
           onOpenReply={() => setShowWishComposer(true)}
+        />
+      )}
+
+      {showAdminManager && adminToken && (
+        <AdminWishesModal
+          adminToken={adminToken}
+          onClose={() => setShowAdminManager(false)}
+          onWishDeleted={applyLocalWishRemoval}
         />
       )}
 

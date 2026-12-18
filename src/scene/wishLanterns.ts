@@ -9,6 +9,7 @@ export type WishSkyMode = 'public' | 'couple';
 export interface WishLanternManager {
   setWishes: (wishes: WishItem[], mode: WishSkyMode) => void;
   launchWish: (wish: WishItem) => void;
+  removeWish: (wishId: string) => void;
   triggerWishOpenBurst: (wishId: string) => void;
   pickWishAtNdc: (ndcX: number, ndcY: number) => WishItem | null;
   setHoveredWishId: (id: string | null) => void;
@@ -443,6 +444,17 @@ export function createWishLanternManager(
     emitStardust(item.group.position, 42, spec.threeColor, 1.85);
   }
 
+  function removeWish(wishId: string): void {
+    const idx = lanterns.findIndex((l) => l.wish.id === wishId);
+    if (idx === -1) return;
+    const removed = lanterns[idx];
+    const spec = STAR_COLOR_SPECS[removed.wish.starColor] ?? STAR_COLOR_SPECS.gold;
+    emitStardust(removed.group.position, 28, spec.threeColor, 1.45);
+    if (hoveredWishId === wishId) hoveredWishId = null;
+    disposeSingleLantern(removed);
+    lanterns.splice(idx, 1);
+  }
+
   function pickWishAtNdc(ndcX: number, ndcY: number): WishItem | null {
     if (!lanterns.length) return null;
     pointerNdc.set(ndcX, ndcY);
@@ -611,6 +623,7 @@ export function createWishLanternManager(
   return {
     setWishes,
     launchWish,
+    removeWish,
     triggerWishOpenBurst,
     pickWishAtNdc,
     setHoveredWishId,
