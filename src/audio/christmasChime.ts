@@ -5,6 +5,7 @@ export interface ChristmasChime {
   playOpenFive: () => void;
   playPinchOpen: () => void;
   playPinchClose: () => void;
+  playWishLaunch: () => void;
 }
 
 /**
@@ -81,6 +82,14 @@ export function createChristmasChime(): ChristmasChime {
     playPinchClose: () => {
       playNote(783.99, 0, 0.22);
       playNote(523.25, 0.08, 0.3);
+    },
+    playWishLaunch: () => {
+      // Magical rising starlight arpeggio
+      playNote(523.25, 0, 0.35, 0.055);
+      playNote(659.25, 0.08, 0.35, 0.055);
+      playNote(783.99, 0.16, 0.4, 0.06);
+      playNote(1046.5, 0.25, 0.55, 0.065);
+      playNote(1318.51, 0.36, 0.7, 0.05);
     },
   };
 }

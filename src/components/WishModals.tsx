@@ -1,0 +1,1056 @@
+'use client';
+
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import Link from 'next/link';
+import QRCode from 'qrcode';
+import {
+  type CoupleRoomSummary,
+  STAR_COLOR_LIST,
+  STAR_COLOR_SPECS,
+  type StarColor,
+  type WishItem,
+} from '../lib/wishTypes';
+import {
+  type CompressedPhotoResult,
+  compressImageFile,
+} from '../lib/imageCompress';
+
+function formatVietnameseDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function buildShareUrl(path: string): string {
+  if (typeof window === 'undefined') return path;
+  return `${window.location.origin}${path}`;
+}
+
+/* ============================================================================
+ * 1. Wish Composer Modal (Public Sky or Couple Room Reply)
+ * ========================================================================== */
+interface WishComposerModalProps {
+  mode: 'public' | 'couple';
+  roomSlug?: string;
+  defaultAuthor?: string;
+  defaultRecipient?: string;
+  supabaseConfigured: boolean;
+  onClose: () => void;
+  onWishCreated: (wish: WishItem, isLocalPreview?: boolean) => void;
+}
+
+export function WishComposerModal({
+  mode,
+  roomSlug,
+  defaultAuthor = '',
+  defaultRecipient = '',
+  supabaseConfigured,
+  onClose,
+  onWishCreated,
+}: WishComposerModalProps) {
+  const [authorName, setAuthorName] = useState(defaultAuthor);
+  const [recipientName, setRecipientName] = useState(defaultRecipient);
+  const [message, setMessage] = useState('');
+  const [starColor, setStarColor] = useState<StarColor>(
+    mode === 'couple' ? 'rose' : 'gold'
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleSubmit(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setError('');
+
+    const cleanAuthor = authorName.trim();
+    const cleanRecipient = recipientName.trim();
+    const cleanMsg = message.trim();
+
+    if (!cleanAuthor) {
+      setError('Vui lòng nhập tên hoặc biệt danh của bạn.');
+      return;
+    }
+    if (cleanMsg.length < 3) {
+      setError('Hãy viết lời chúc dài hơn 3 ký tự nhé.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const endpoint =
+        mode === 'couple' && roomSlug
+          ? `/api/rooms/${encodeURIComponent(roomSlug)}/wishes`
+          : '/api/public-wishes';
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          authorName: cleanAuthor,
+          recipientName: cleanRecipient || null,
+          message: cleanMsg,
+          starColor,
+        }),
+      });
+      const data = (await res.json()) as {
+        wish?: WishItem;
+        error?: string;
+        configured?: boolean;
+        wrongKeyType?: boolean;
+      };
+
+      // Only fall back to local preview when no Supabase key is set at all (not when wrong key type!)
+      if (
+        res.status === 503 &&
+        data.configured === false &&
+        !data.wrongKeyType &&
+        mode === 'public'
+      ) {
+        onWishCreated(
+          {
+            id: `local-${Date.now()}`,
+            authorName: cleanAuthor,
+            recipientName: cleanRecipient || null,
+            message: cleanMsg,
+            starColor,
+            isPublic: true,
+            createdAt: new Date().toISOString(),
+          },
+          true
+        );
+        onClose();
+        return;
+      }
+
+      if (!res.ok || !data.wish) {
+        setError(data.error || 'Chưa thể thả điều ước lúc này. Thử lại nhé!');
+        setSubmitting(false);
+        return;
+      }
+
+      onWishCreated(data.wish, false);
+      onClose();
+    } catch {
+      setError('Lỗi kết nối mạng. Vui lòng thử lại.');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h2>
+              {mode === 'couple'
+                ? '💌 Thả điều ước vào không gian đôi'
+                : '✨ Thả ngôi sao điều ước lên bầu trời'}
+            </h2>
+            <p className="modal-subtitle">
+              {mode === 'couple'
+                ? 'Ngôi sao lời chúc sẽ bay xoắn ốc lên cây thông của riêng hai bạn.'
+                : 'Lời chúc công khai sẽ hóa thành ngôi sao phát sáng trôi quanh cây thông Noel.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        {!supabaseConfigured && mode === 'public' && (
+          <div className="modal-notice">
+            ℹ️ Chưa điền khóa Supabase trong <code>.env.local</code> — điều ước
+            sẽ hiển thị thử trực tiếp trong cảnh 3D (chưa lưu DB).
+          </div>
+        )}
+
+        <form className="modal-form" onSubmit={handleSubmit}>
+          <div className="form-row-2">
+            <label className="field">
+              <span>Từ bạn *</span>
+              <input
+                type="text"
+                maxLength={40}
+                placeholder="VD: Minh"
+                value={authorName}
+                onChange={(e) => setAuthorName(e.target.value)}
+                required
+              />
+            </label>
+
+            <label className="field">
+              <span>
+                Gửi đến {mode === 'couple' ? '' : '(tuỳ chọn)'}
+              </span>
+              <input
+                type="text"
+                maxLength={40}
+                placeholder="VD: Linh ❤️"
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <label className="field">
+            <span>Lời chúc / Điều ước * ({message.length}/280)</span>
+            <textarea
+              rows={4}
+              maxLength={280}
+              placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              required
+            />
+          </label>
+
+          <div className="field">
+            <span>Chọn màu ngôi sao phát sáng</span>
+            <div className="color-picker-row">
+              {STAR_COLOR_LIST.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
+                  onClick={() => setStarColor(c.id)}
+                  title={c.label}
+                >
+                  <span
+                    className="color-dot"
+                    style={{
+                      background: c.hex,
+                      boxShadow: `0 0 12px ${c.glowHex}`,
+                    }}
+                  />
+                  <span>{c.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && <p className="form-error">{error}</p>}
+
+          <div className="modal-actions">
+            <button type="button" className="btn glass" onClick={onClose}>
+              Huỷ
+            </button>
+            <button
+              type="submit"
+              className="btn btn-gold"
+              disabled={submitting}
+            >
+              {submitting ? 'Đang thả sao...' : '✨ Thả ngôi sao ngay'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 2. Create Private Couple Room Modal (/c/[slug]) + QR Share Screen
+ * ========================================================================== */
+interface CoupleCreatorModalProps {
+  supabaseConfigured: boolean;
+  onClose: () => void;
+}
+
+export function CoupleCreatorModal({
+  supabaseConfigured,
+  onClose,
+}: CoupleCreatorModalProps) {
+  const [senderName, setSenderName] = useState('');
+  const [receiverName, setReceiverName] = useState('');
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+  const [starColor, setStarColor] = useState<StarColor>('rose');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [unlockAt, setUnlockAt] = useState('');
+  const [photos, setPhotos] = useState<CompressedPhotoResult[]>([]);
+  const [compressing, setCompressing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  // Share step state after creation
+  const [createdSlug, setCreatedSlug] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const shareUrl = useMemo(
+    () => (createdSlug ? buildShareUrl(`/c/${createdSlug}`) : ''),
+    [createdSlug]
+  );
+
+  useEffect(() => {
+    return () => {
+      photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    };
+  }, [photos]);
+
+  useEffect(() => {
+    if (!shareUrl) return;
+    QRCode.toDataURL(shareUrl, {
+      width: 240,
+      margin: 2,
+      color: { dark: '#08142b', light: '#fff9ee' },
+    })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''));
+  }, [shareUrl]);
+
+  async function handlePhotosSelect(
+    e: ChangeEvent<HTMLInputElement>
+  ): Promise<void> {
+    const fileList = e.target.files;
+    if (!fileList?.length) return;
+    setError('');
+    setCompressing(true);
+
+    const remaining = Math.max(0, 6 - photos.length);
+    const picked = Array.from(fileList).slice(0, remaining);
+    const compressed = await Promise.all(
+      picked.map((file) => compressImageFile(file))
+    );
+    const valid = compressed.filter(
+      (item): item is CompressedPhotoResult => item !== null
+    );
+
+    setPhotos((prev) => [...prev, ...valid].slice(0, 6));
+    setCompressing(false);
+    e.target.value = '';
+  }
+
+  function removePhoto(index: number): void {
+    setPhotos((prev) => {
+      const removed = prev[index];
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  async function handleCreate(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setError('');
+
+    if (!senderName.trim() || !receiverName.trim()) {
+      setError('Hãy nhập đủ tên của bạn và tên người thương nhé.');
+      return;
+    }
+    if (message.trim().length < 3) {
+      setError('Hãy viết lời chúc Giáng Sinh đầu tiên cho người ấy.');
+      return;
+    }
+    if (passcode.trim() && !/^[a-zA-Z0-9]{4,12}$/.test(passcode.trim())) {
+      setError('Mật mã cần dài 4–12 ký tự (chữ hoặc số, không dấu cách).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append('senderName', senderName.trim());
+      formData.append('receiverName', receiverName.trim());
+      if (title.trim()) formData.append('title', title.trim());
+      formData.append('message', message.trim());
+      formData.append('starColor', starColor);
+      if (passcode.trim()) formData.append('passcode', passcode.trim());
+      if (unlockAt) {
+        const dt = new Date(unlockAt);
+        if (!Number.isNaN(dt.getTime())) {
+          formData.append('unlockAt', dt.toISOString());
+        }
+      }
+
+      if (photos.length) {
+        formData.append(
+          'photoMeta',
+          JSON.stringify(
+            photos.map((p) => ({ title: p.title, aspect: p.aspect }))
+          )
+        );
+        photos.forEach((p) => formData.append('photos', p.file));
+      }
+
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await res.json()) as { slug?: string; error?: string };
+
+      if (!res.ok || !data.slug) {
+        setError(data.error || 'Không thể tạo không gian cặp đôi. Thử lại nhé!');
+        setSubmitting(false);
+        return;
+      }
+
+      setCreatedSlug(data.slug);
+      setSubmitting(false);
+    } catch {
+      setError('Lỗi kết nối mạng khi tạo phòng.');
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCopy(): Promise<void> {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  function handleDownloadQr(): void {
+    if (!qrDataUrl || !createdSlug) return;
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `noel-couple-${createdSlug}.png`;
+    a.click();
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card modal-card-wide glass"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h2>
+              {createdSlug
+                ? '🎁 Không gian Noel đôi đã sẵn sàng!'
+                : '💌 Tạo không gian Noel riêng cho 2 người'}
+            </h2>
+            <p className="modal-subtitle">
+              {createdSlug
+                ? 'Gửi đường link hoặc mã QR này qua Zalo/Messenger để người ấy mở điều ước & thả lời chúc hồi đáp!'
+                : 'Tạo link bí mật treo sẵn ảnh kỷ niệm & ngôi sao điều ước riêng — không cần đăng nhập.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        {createdSlug ? (
+          <div className="share-success-box">
+            <div className="share-pair-badge">
+              ❤️ {senderName.trim()} &amp; {receiverName.trim()}
+            </div>
+
+            {qrDataUrl && (
+              <div className="qr-frame">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrDataUrl} alt="Mã QR không gian Noel cặp đôi" />
+                <button
+                  type="button"
+                  className="btn glass btn-sm"
+                  onClick={handleDownloadQr}
+                >
+                  ⬇️ Tải mã QR
+                </button>
+              </div>
+            )}
+
+            <div className="share-link-row">
+              <input type="text" readOnly value={shareUrl} />
+              <button
+                type="button"
+                className="btn btn-gold"
+                onClick={handleCopy}
+              >
+                {copied ? '✓ Đã sao chép!' : '📋 Copy Link'}
+              </button>
+            </div>
+
+            {passcode.trim() && (
+              <p className="modal-hint-note">
+                🔐 Mật mã mở khóa đã đặt: <strong>{passcode.trim()}</strong>{' '}
+                (nhớ gợi ý nhẹ cho người ấy nhé!)
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <button type="button" className="btn glass" onClick={onClose}>
+                Ở lại sảnh chung
+              </button>
+              <Link
+                href={`/c/${createdSlug}`}
+                className="btn btn-gold"
+                onClick={onClose}
+              >
+                🎄 Mở không gian 3D ngay →
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <form className="modal-form" onSubmit={handleCreate}>
+            {!supabaseConfigured && (
+              <div className="modal-notice">
+                ⚠️ Bạn chưa dán <code>NEXT_PUBLIC_SUPABASE_URL</code> và{' '}
+                <code>SUPABASE_SERVICE_ROLE_KEY</code> vào <code>.env.local</code>.
+              </div>
+            )}
+
+            <div className="form-row-2">
+              <label className="field">
+                <span>Tên của bạn *</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="VD: Minh"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Tên người thương *</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="VD: Linh"
+                  value={receiverName}
+                  onChange={(e) => setReceiverName(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <span>Tiêu đề không gian (tuỳ chọn)</span>
+              <input
+                type="text"
+                maxLength={80}
+                placeholder="VD: Mùa Giáng Sinh đầu tiên của tụi mình 🎄"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+
+            <label className="field">
+              <span>Điều ước / Lời nhắn đầu tiên * ({message.length}/280)</span>
+              <textarea
+                rows={3}
+                maxLength={280}
+                placeholder="Gửi lời chúc ngọt ngào nhất tới người ấy..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                required
+              />
+            </label>
+
+            <div className="field">
+              <span>Màu ngôi sao điều ước</span>
+              <div className="color-picker-row">
+                {STAR_COLOR_LIST.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
+                    onClick={() => setStarColor(c.id)}
+                  >
+                    <span
+                      className="color-dot"
+                      style={{
+                        background: c.hex,
+                        boxShadow: `0 0 12px ${c.glowHex}`,
+                      }}
+                    />
+                    <span>{c.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <span>Ảnh kỷ niệm treo lên cây thông (tối đa 6 ảnh, tự nén nhẹ)</span>
+              <div className="photo-upload-strip">
+                {photos.map((p, idx) => (
+                  <div className="photo-thumb" key={p.previewUrl}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.previewUrl} alt={p.title} />
+                    <button
+                      type="button"
+                      className="photo-thumb-remove"
+                      onClick={() => removePhoto(idx)}
+                      aria-label="Xóa ảnh"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                {photos.length < 6 && (
+                  <label className="photo-add-tile">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      onChange={handlePhotosSelect}
+                      disabled={compressing}
+                    />
+                    <span>{compressing ? '⏳' : '➕'}</span>
+                    <small>{compressing ? 'Đang nén...' : 'Thêm ảnh'}</small>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="advanced-toggle-row">
+              <button
+                type="button"
+                className="link-toggle"
+                onClick={() => setShowAdvanced((v) => !v)}
+              >
+                {showAdvanced ? '▾' : '▸'} Tuỳ chọn lãng mạn: Mật mã kỷ niệm &amp;
+                Hẹn giờ mở quà
+              </button>
+            </div>
+
+            {showAdvanced && (
+              <div className="form-row-2 advanced-box">
+                <label className="field">
+                  <span>🔐 Mật mã mở khóa (4–12 ký tự)</span>
+                  <input
+                    type="text"
+                    maxLength={12}
+                    placeholder="VD: 1402 (ngày yêu nhau)"
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                  />
+                </label>
+
+                <label className="field">
+                  <span>⏳ Hẹn giờ mở (tuỳ chọn)</span>
+                  <input
+                    type="datetime-local"
+                    value={unlockAt}
+                    onChange={(e) => setUnlockAt(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+
+            {error && <p className="form-error">{error}</p>}
+
+            <div className="modal-actions">
+              <button type="button" className="btn glass" onClick={onClose}>
+                Huỷ
+              </button>
+              <button
+                type="submit"
+                className="btn btn-gold"
+                disabled={submitting || compressing}
+              >
+                {submitting
+                  ? 'Đang tạo link...'
+                  : '💌 Tạo link & Mã QR cho người thương'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 3. Wish Reader Card Modal (Opens when tapping any 3D Wish Star)
+ * ========================================================================== */
+interface WishReaderModalProps {
+  wishes: WishItem[];
+  activeWishId: string;
+  isCoupleRoom: boolean;
+  onSelectWish: (id: string) => void;
+  onClose: () => void;
+  onOpenReply: () => void;
+}
+
+export function WishReaderModal({
+  wishes,
+  activeWishId,
+  isCoupleRoom,
+  onSelectWish,
+  onClose,
+  onOpenReply,
+}: WishReaderModalProps) {
+  const index = Math.max(
+    0,
+    wishes.findIndex((w) => w.id === activeWishId)
+  );
+  const wish = wishes[index];
+  if (!wish) return null;
+
+  const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
+
+  function goPrev(): void {
+    const prevIdx = (index - 1 + wishes.length) % wishes.length;
+    onSelectWish(wishes[prevIdx].id);
+  }
+
+  function goNext(): void {
+    const nextIdx = (index + 1) % wishes.length;
+    onSelectWish(wishes[nextIdx].id);
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card wish-reader-card glass"
+        style={{
+          borderColor: `${colorSpec.hex}88`,
+          boxShadow: `0 18px 50px rgba(0, 0, 0, 0.55), 0 0 36px ${colorSpec.glowHex}33`,
+        }}
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="wish-reader-top">
+          <div className="wish-star-pill" style={{ borderColor: colorSpec.hex }}>
+            <span
+              className="color-dot"
+              style={{
+                background: colorSpec.hex,
+                boxShadow: `0 0 12px ${colorSpec.glowHex}`,
+              }}
+            />
+            <span>
+              Ngôi sao #{index + 1}/{wishes.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="wish-reader-header">
+          <strong style={{ color: colorSpec.hex }}>
+            {wish.recipientName
+              ? `${wish.authorName} 💌 ${wish.recipientName}`
+              : `✨ ${wish.authorName}`}
+          </strong>
+          {wish.createdAt && (
+            <span className="wish-date">
+              {formatVietnameseDate(wish.createdAt)}
+            </span>
+          )}
+        </div>
+
+        <p className="wish-message-body">“{wish.message}”</p>
+
+        <div className="wish-reader-footer">
+          {wishes.length > 1 ? (
+            <div className="wish-nav-group">
+              <button type="button" className="btn glass btn-sm" onClick={goPrev}>
+                ‹ Trước
+              </button>
+              <button type="button" className="btn glass btn-sm" onClick={goNext}>
+                Sau ›
+              </button>
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            onClick={() => {
+              onClose();
+              onOpenReply();
+            }}
+          >
+            {isCoupleRoom ? '💌 Thả lời chúc hồi đáp' : '✨ Thả điều ước của bạn'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 4. Room Share Modal (Share current couple room link + QR)
+ * ========================================================================== */
+interface RoomShareModalProps {
+  room: CoupleRoomSummary;
+  onClose: () => void;
+}
+
+export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const shareUrl = useMemo(() => buildShareUrl(`/c/${room.slug}`), [room.slug]);
+
+  useEffect(() => {
+    if (!shareUrl) return;
+    QRCode.toDataURL(shareUrl, {
+      width: 240,
+      margin: 2,
+      color: { dark: '#08142b', light: '#fff9ee' },
+    })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(''));
+  }, [shareUrl]);
+
+  async function handleCopy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  function handleDownloadQr(): void {
+    if (!qrDataUrl) return;
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `noel-couple-${room.slug}.png`;
+    a.click();
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h2>🔗 Chia sẻ không gian Noel đôi</h2>
+            <p className="modal-subtitle">
+              {room.senderName} ❤️ {room.receiverName}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="share-success-box">
+          {qrDataUrl && (
+            <div className="qr-frame">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrDataUrl} alt="Mã QR phòng Noel" />
+              <button
+                type="button"
+                className="btn glass btn-sm"
+                onClick={handleDownloadQr}
+              >
+                ⬇️ Tải ảnh QR
+              </button>
+            </div>
+          )}
+
+          <div className="share-link-row">
+            <input type="text" readOnly value={shareUrl} />
+            <button type="button" className="btn btn-gold" onClick={handleCopy}>
+              {copied ? '✓ Đã copy' : '📋 Copy'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 5. Couple Room Lock Overlay (Countdown Timer or Anniversary PIN)
+ * ========================================================================== */
+interface RoomLockOverlayProps {
+  slug: string;
+  lockReason: 'time' | 'passcode';
+  senderName: string;
+  receiverName: string;
+  title: string | null;
+  unlockAt: string | null;
+  onUnlocked: (room: CoupleRoomSummary, wishes: WishItem[]) => void;
+  onTimeReached: () => void;
+}
+
+export function RoomLockOverlay({
+  slug,
+  lockReason,
+  senderName,
+  receiverName,
+  title,
+  unlockAt,
+  onUnlocked,
+  onTimeReached,
+}: RoomLockOverlayProps) {
+  const [passcode, setPasscode] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(() =>
+    unlockAt ? Math.max(0, new Date(unlockAt).getTime() - Date.now()) : 0
+  );
+
+  useEffect(() => {
+    if (lockReason !== 'time' || !unlockAt) return;
+    const targetMs = new Date(unlockAt).getTime();
+    const timer = window.setInterval(() => {
+      const diff = Math.max(0, targetMs - Date.now());
+      setRemainingMs(diff);
+      if (diff <= 0) {
+        window.clearInterval(timer);
+        onTimeReached();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockReason, unlockAt, onTimeReached]);
+
+  const totalSec = Math.floor(remainingMs / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+
+  async function handleUnlock(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    setError('');
+    if (!passcode.trim()) {
+      setError('Vui lòng nhập mật mã.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(slug)}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: passcode.trim() }),
+      });
+      const data = (await res.json()) as {
+        locked?: boolean;
+        room?: CoupleRoomSummary;
+        wishes?: WishItem[];
+        error?: string;
+      };
+      if (!res.ok || !data.room) {
+        setError(data.error || 'Mật mã chưa chính xác.');
+        setLoading(false);
+        return;
+      }
+      onUnlocked(data.room, data.wishes ?? []);
+    } catch {
+      setError('Lỗi kết nối mạng. Thử lại nhé.');
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop lock-backdrop">
+      <div className="modal-card lock-card glass" role="dialog" aria-modal="true">
+        <div className="lock-icon">{lockReason === 'time' ? '⏳' : '🔐'}</div>
+        <h2>{title || `Giáng Sinh của ${senderName} & ${receiverName}`}</h2>
+        <p className="modal-subtitle">
+          {lockReason === 'time'
+            ? `${senderName} đã chuẩn bị một món quà Noel bí mật dành riêng cho ${receiverName}. Hãy chờ đến đúng khoảnh khắc mở quà nhé!`
+            : `${senderName} đã khóa không gian Noel dành cho ${receiverName} bằng mật mã kỷ niệm.`}
+        </p>
+
+        {lockReason === 'time' ? (
+          <div className="countdown-grid">
+            <div className="countdown-cell">
+              <strong>{String(days).padStart(2, '0')}</strong>
+              <span>Ngày</span>
+            </div>
+            <div className="countdown-cell">
+              <strong>{String(hours).padStart(2, '0')}</strong>
+              <span>Giờ</span>
+            </div>
+            <div className="countdown-cell">
+              <strong>{String(minutes).padStart(2, '0')}</strong>
+              <span>Phút</span>
+            </div>
+            <div className="countdown-cell">
+              <strong>{String(seconds).padStart(2, '0')}</strong>
+              <span>Giây</span>
+            </div>
+          </div>
+        ) : (
+          <form className="modal-form" onSubmit={handleUnlock}>
+            <label className="field">
+              <span>Nhập mật mã mở khóa</span>
+              <input
+                type="password"
+                inputMode="text"
+                autoFocus
+                maxLength={12}
+                placeholder="VD: ngày kỷ niệm..."
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+              />
+            </label>
+            {error && <p className="form-error">{error}</p>}
+            <button
+              type="submit"
+              className="btn btn-gold"
+              disabled={loading}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              {loading ? 'Đang mở khóa...' : '🎄 Mở không gian Noel'}
+            </button>
+          </form>
+        )}
+
+        <div className="lock-footer">
+          <Link href="/" className="link-toggle">
+            ← Về cây thông Giáng Sinh chung
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+

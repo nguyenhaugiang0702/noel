@@ -10,6 +10,12 @@ export interface PhotoFrameStatus {
   zoomedTitle: string | null;
 }
 
+export interface RemotePhotoInput {
+  url: string;
+  title: string;
+  aspect?: number;
+}
+
 export interface PhotoFrameManager {
   update: (dt: number, elapsed: number, baseMode: BaseMode) => void;
   openNearestPhoto: () => PhotoFrameItem | undefined;
@@ -17,6 +23,7 @@ export interface PhotoFrameManager {
   closeZoomedPhoto: () => void;
   pickFrameAtNdc: (ndcX: number, ndcY: number) => number;
   loadUserPhotos: (fileList: FileList) => Promise<number>;
+  loadRemotePhotos: (photos: RemotePhotoInput[]) => Promise<number>;
   getStatus: () => PhotoFrameStatus;
 }
 
@@ -564,6 +571,72 @@ export function createPhotoFrameManager(
     return newItems.length;
   }
 
+  async function loadRemotePhotos(
+    photos: RemotePhotoInput[]
+  ): Promise<number> {
+    if (!photos.length) return 0;
+
+    const loaded = await Promise.all(
+      photos.map(
+        (photo, idx) =>
+          new Promise<FrameItemInput | null>((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+              const natW = img.naturalWidth || img.width || 512;
+              const natH = img.naturalHeight || img.height || 640;
+              const maxDim = 1024;
+              const downScale = Math.min(1, maxDim / Math.max(natW, natH));
+              const canvasW = Math.max(1, Math.round(natW * downScale));
+              const canvasH = Math.max(1, Math.round(natH * downScale));
+
+              const canvas = document.createElement('canvas');
+              canvas.width = canvasW;
+              canvas.height = canvasH;
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                ctx.drawImage(img, 0, 0, canvasW, canvasH);
+              }
+
+              const tex = new THREE.CanvasTexture(canvas);
+              tex.colorSpace = THREE.SRGBColorSpace;
+              tex.anisotropy = 4;
+              resolve({
+                title: photo.title || `Kỷ niệm #${idx + 1}`,
+                texture: tex,
+                aspect: photo.aspect || natW / natH,
+              });
+            };
+            img.onerror = () => resolve(null);
+            img.src = photo.url;
+          })
+      )
+    );
+
+    const newItems = loaded.filter(
+      (item): item is FrameItemInput => item !== null
+    );
+    if (!newItems.length) return 0;
+
+    const combined: FrameItemInput[] = [...newItems];
+    let padIdx = 0;
+    while (
+      combined.length < Math.min(8, DEFAULT_MEMORIES.length) &&
+      padIdx < DEFAULT_MEMORIES.length
+    ) {
+      combined.push({
+        title: DEFAULT_MEMORIES[padIdx].title,
+        texture: createFestiveCardTexture(DEFAULT_MEMORIES[padIdx], padIdx),
+        aspect: 512 / 640,
+      });
+      padIdx++;
+    }
+
+    zoomedIndex = -1;
+    rebuildFrames(combined);
+    return newItems.length;
+  }
+
   function findNearestFrameIndex(): number {
     let bestIdx = 0;
     let bestDist = Infinity;
@@ -766,6 +839,7 @@ export function createPhotoFrameManager(
     closeZoomedPhoto,
     pickFrameAtNdc,
     loadUserPhotos,
+    loadRemotePhotos,
     getStatus,
   };
 }

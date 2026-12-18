@@ -1,70 +1,166 @@
 'use client';
 
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import Link from 'next/link';
 import * as THREE from 'three';
 import { createChristmasScene } from '../scene/christmasScene';
 import {
-  type BaseMode,
   type PhotoFrameManager,
   createPhotoFrameManager,
 } from '../scene/photoFrames';
 import {
-  type GestureController,
-  type GestureInputMode,
-  createGestureController,
-} from '../gestures/gestureController';
-import {
-  type GesturePoseName,
-  createVirtualHandVisualizer,
-} from '../ui/virtualHandHud';
+  type WishLanternManager,
+  createWishLanternManager,
+} from '../scene/wishLanterns';
 import {
   type ChristmasChime,
   createChristmasChime,
 } from '../audio/christmasChime';
+import {
+  type CoupleRoomSummary,
+  type RoomApiResponse,
+  SAMPLE_PUBLIC_WISHES,
+  type WishItem,
+} from '../lib/wishTypes';
+import {
+  CoupleCreatorModal,
+  RoomLockOverlay,
+  RoomShareModal,
+  WishComposerModal,
+  WishReaderModal,
+} from './WishModals';
 
 const IDLE_SPIN_SPEED = 0.14;
 
-const POSE_LABELS: Record<GesturePoseName, string> = {
-  FIST: 'Nắm tay (Cú đấm)',
-  OPEN_FIVE: 'Xòe 5 ngón',
-  PINCH_OPEN: 'Trỏ & Cái: MỞ',
-  PINCH_CLOSE: 'Trỏ & Cái: KHÉP',
-  WAVE: 'Quơ tay xoay cây',
-  IDLE: 'Sẵn sàng',
-};
+interface LockedRoomMeta {
+  slug: string;
+  lockReason: 'time' | 'passcode';
+  senderName: string;
+  receiverName: string;
+  title: string | null;
+  unlockAt: string | null;
+}
 
-export default function NoelExperience() {
+export interface NoelExperienceProps {
+  roomSlug?: string;
+}
+
+export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
+  const isCoupleRoom = Boolean(roomSlug);
+
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
-  const handCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
-
-  const gestureCtrlRef = useRef<GestureController | null>(null);
   const photoMgrRef = useRef<PhotoFrameManager | null>(null);
+  const wishMgrRef = useRef<WishLanternManager | null>(null);
   const chimeRef = useRef<ChristmasChime | null>(null);
-  const lastNearestTextRef = useRef('');
-  const lastSnowmanTextRef = useRef('');
 
-  const [mode, setMode] = useState<GestureInputMode>('simulator');
-  const [statusText, setStatusText] = useState(
-    'Sẵn sàng! Dùng bàn phím bên dưới để giả lập cử chỉ tay.'
-  );
-  const [nearestInfo, setNearestInfo] = useState(
-    'Ảnh gần nhất: #1 — Đêm Giáng Sinh An Lành'
-  );
-  const [snowmanInfo, setSnowmanInfo] = useState(
-    '⛄ Tuyết đang rơi nhẹ... sắp gom thành người tuyết'
-  );
-  const [handPoseLabel, setHandPoseLabel] = useState('Sẵn sàng');
-  const [activeBtn, setActiveBtn] = useState('');
   const [soundOn, setSoundOn] = useState(false);
-  const [webcamActive, setWebcamActive] = useState(false);
-  const [webcamLoading, setWebcamLoading] = useState(false);
-  const [panelVisible, setPanelVisible] = useState(true);
+
+  // Wishes & Couple Room state
+  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const [wishes, setWishes] = useState<WishItem[]>([]);
+  const [coupleRoom, setCoupleRoom] = useState<CoupleRoomSummary | null>(null);
+  const [lockedMeta, setLockedMeta] = useState<LockedRoomMeta | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
+
+  // Modal controls
+  const [showWishComposer, setShowWishComposer] = useState(false);
+  const [showCoupleCreator, setShowCoupleCreator] = useState(false);
+  const [showRoomShare, setShowRoomShare] = useState(false);
+  const [readingWishId, setReadingWishId] = useState<string | null>(null);
+
+  const applyUnlockedRoomData = useCallback(
+    (room: CoupleRoomSummary, roomWishes: WishItem[]) => {
+      setLockedMeta(null);
+      setRoomError(null);
+      setCoupleRoom(room);
+      setWishes(roomWishes);
+
+      wishMgrRef.current?.setWishes(roomWishes, 'couple');
+      if (room.photoUrls.length > 0 && photoMgrRef.current) {
+        photoMgrRef.current.loadRemotePhotos(room.photoUrls).catch(() => {});
+      }
+    },
+    []
+  );
+
+  const loadRoomData = useCallback(async () => {
+    if (!roomSlug) return;
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(roomSlug)}`, {
+        cache: 'no-store',
+      });
+      const data = (await res.json()) as RoomApiResponse & { error?: string };
+
+      if (data.configured === false) {
+        setSupabaseConfigured(false);
+        setRoomError(
+          data.error ||
+            'Chưa cấu hình khóa Supabase trong .env.local nên chưa thể tải phòng cặp đôi.'
+        );
+        return;
+      }
+
+      if (!res.ok || data.notFound) {
+        setRoomError(
+          data.error || 'Không tìm thấy không gian Noel cặp đôi này.'
+        );
+        return;
+      }
+
+      if (data.locked) {
+        setCoupleRoom(null);
+        setWishes([]);
+        wishMgrRef.current?.setWishes([], 'couple');
+        setLockedMeta({
+          slug: data.room.slug,
+          lockReason: data.lockReason,
+          senderName: data.room.senderName,
+          receiverName: data.room.receiverName,
+          title: data.room.title,
+          unlockAt: data.room.unlockAt,
+        });
+        return;
+      }
+
+      applyUnlockedRoomData(data.room, data.wishes);
+    } catch {
+      setRoomError('Không thể kết nối máy chủ để tải không gian Noel.');
+    }
+  }, [roomSlug, applyUnlockedRoomData]);
+
+  const loadPublicWishes = useCallback(async () => {
+    try {
+      const res = await fetch('/api/public-wishes', { cache: 'no-store' });
+      const data = (await res.json()) as {
+        configured?: boolean;
+        wishes?: WishItem[];
+      };
+
+      const isConfigured = data.configured !== false;
+      setSupabaseConfigured(isConfigured);
+
+      const loaded =
+        Array.isArray(data.wishes) && data.wishes.length > 0
+          ? data.wishes
+          : SAMPLE_PUBLIC_WISHES;
+
+      setWishes(loaded);
+      wishMgrRef.current?.setWishes(loaded, 'public');
+    } catch {
+      setWishes(SAMPLE_PUBLIC_WISHES);
+      wishMgrRef.current?.setWishes(SAMPLE_PUBLIC_WISHES, 'public');
+    }
+  }, []);
 
   useEffect(() => {
     const container = sceneContainerRef.current;
-    const handCanvas = handCanvasRef.current;
-    if (!container || !handCanvas) return;
+    if (!container) return;
 
     const christmas = createChristmasScene(container);
     const photoManager = createPhotoFrameManager(
@@ -72,63 +168,20 @@ export default function NoelExperience() {
       christmas.treeGroup,
       christmas.camera
     );
-    const handViz = createVirtualHandVisualizer(handCanvas);
+    const wishManager = createWishLanternManager(
+      christmas.scene,
+      christmas.camera
+    );
     const chime = createChristmasChime();
 
     photoMgrRef.current = photoManager;
+    wishMgrRef.current = wishManager;
     chimeRef.current = chime;
-
-    let baseMode: BaseMode = 'NORMAL';
-    let waveSpinVelocity = 0;
-
-    const gestureController = createGestureController({
-      onWave: (impulse) => {
-        waveSpinVelocity = THREE.MathUtils.clamp(
-          waveSpinVelocity + impulse * 1.35,
-          -7.5,
-          7.5
-        );
-        setActiveBtn(impulse < 0 ? 'btn-wave-left' : 'btn-wave-right');
-      },
-      onFist: () => {
-        baseMode = 'NORMAL';
-        photoManager.closeZoomedPhoto();
-        waveSpinVelocity *= 0.25;
-        chime.playFist();
-        setActiveBtn('btn-fist');
-      },
-      onOpenFive: () => {
-        baseMode = 'GALLERY';
-        photoManager.closeZoomedPhoto();
-        chime.playOpenFive();
-        setActiveBtn('btn-open-five');
-      },
-      onPinchOpen: () => {
-        photoManager.openNearestPhoto();
-        chime.playPinchOpen();
-        setActiveBtn('btn-pinch-open');
-      },
-      onPinchClose: () => {
-        photoManager.closeZoomedPhoto();
-        chime.playPinchClose();
-        setActiveBtn('btn-pinch-close');
-      },
-      onPoseVisual: (poseName, waveVel) => {
-        handViz.setPose(poseName, waveVel);
-        setHandPoseLabel(POSE_LABELS[poseName] || 'Sẵn sàng');
-      },
-      onStatus: (text, newMode) => {
-        setStatusText(text);
-        setMode(newMode);
-      },
-    });
-
-    gestureCtrlRef.current = gestureController;
 
     const clock = new THREE.Clock();
     let rafId = 0;
 
-    // Pointer tap/click on 3D photo frames (works with both touch on mobile and mouse click)
+    // Pointer tap/click on 3D wish stars and 3D photo frames
     const domEl = christmas.renderer.domElement;
     let pointerDownInfo: { x: number; y: number; id: number } | null = null;
 
@@ -157,45 +210,32 @@ export default function NoelExperience() {
       if (moved > 8) return;
 
       const ndc = toNdc(e.clientX, e.clientY);
-      const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
       const currentStatus = photoManager.getStatus();
       const currentlyZoomed = currentStatus.zoomedIndex;
 
       if (currentlyZoomed !== -1) {
-        if (baseMode === 'GALLERY' && hitIndex !== -1 && hitIndex !== currentlyZoomed) {
-          const opened = photoManager.openPhotoByIndex(hitIndex);
-          if (opened) {
-            gestureController.setPinchOpenState(true);
-            chime.playPinchOpen();
-            handViz.setPose('PINCH_OPEN', 0);
-            setHandPoseLabel(POSE_LABELS.PINCH_OPEN);
-            setActiveBtn('btn-pinch-open');
-            setStatusText(`[Chạm ảnh] Mở ảnh #${hitIndex + 1} — ${opened.title}`);
-          }
-          return;
-        }
-
+        const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
         if (hitIndex !== currentlyZoomed) {
           photoManager.closeZoomedPhoto();
-          gestureController.setPinchOpenState(false);
           chime.playPinchClose();
-          handViz.setPose('PINCH_CLOSE', 0);
-          setHandPoseLabel(POSE_LABELS.PINCH_CLOSE);
-          setActiveBtn('btn-pinch-close');
-          setStatusText('[Chạm ra ngoài] Đóng ảnh');
         }
         return;
       }
 
+      // 1. Check 3D Wish Stars first so tapping floating wishes feels responsive
+      const hitWish = wishManager.pickWishAtNdc(ndc.x, ndc.y);
+      if (hitWish) {
+        chime.playPinchOpen();
+        setReadingWishId(hitWish.id);
+        return;
+      }
+
+      // 2. Otherwise check 3D Photo Frames
+      const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
       if (hitIndex !== -1) {
         const opened = photoManager.openPhotoByIndex(hitIndex);
         if (opened) {
-          gestureController.setPinchOpenState(true);
           chime.playPinchOpen();
-          handViz.setPose('PINCH_OPEN', 0);
-          setHandPoseLabel(POSE_LABELS.PINCH_OPEN);
-          setActiveBtn('btn-pinch-open');
-          setStatusText(`[Chạm ảnh] Mở ảnh #${hitIndex + 1} — ${opened.title}`);
         }
       }
     }
@@ -203,6 +243,12 @@ export default function NoelExperience() {
     function handlePointerMove(e: PointerEvent): void {
       if (e.pointerType !== 'mouse') return;
       const ndc = toNdc(e.clientX, e.clientY);
+      const hitWish = wishManager.pickWishAtNdc(ndc.x, ndc.y);
+      wishManager.setHoveredWishId(hitWish?.id ?? null);
+      if (hitWish) {
+        domEl.style.cursor = 'pointer';
+        return;
+      }
       const hitIndex = photoManager.pickFrameAtNdc(ndc.x, ndc.y);
       domEl.style.cursor = hitIndex !== -1 ? 'pointer' : 'grab';
     }
@@ -211,59 +257,27 @@ export default function NoelExperience() {
     domEl.addEventListener('pointerup', handlePointerUp);
     domEl.addEventListener('pointermove', handlePointerMove);
 
+    // Fetch initial wishes / couple room now that 3D managers are ready
+    if (roomSlug) {
+      loadRoomData();
+    } else {
+      loadPublicWishes();
+    }
+
     function animate() {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
-      gestureController.update(dt);
-
       const frameStatus = photoManager.getStatus();
       const isZoomed = frameStatus.zoomedIndex !== -1;
-      const baseSpin = isZoomed ? 0 : IDLE_SPIN_SPEED;
-      christmas.treeGroup.rotation.y += (baseSpin + waveSpinVelocity) * dt;
-      waveSpinVelocity *= Math.exp(-2.8 * dt);
+      if (!isZoomed) {
+        christmas.treeGroup.rotation.y += IDLE_SPIN_SPEED * dt;
+      }
 
       christmas.updateEnvironment(elapsed, dt);
-      photoManager.update(dt, elapsed, baseMode);
-      handViz.draw(dt);
-
-      let nextInfo: string;
-      if (isZoomed) {
-        nextInfo = `Đang mở ảnh #${frameStatus.zoomedIndex + 1} — ${frameStatus.zoomedTitle} (Nhấn C / ↓ để đóng)`;
-      } else if (baseMode === 'GALLERY') {
-        nextInfo = `Đang hiển thị toàn bộ ${frameStatus.total} ảnh • Gần nhất: #${frameStatus.nearestIndex + 1} — ${frameStatus.nearestTitle}`;
-      } else {
-        nextInfo = `Ảnh gần nhất: #${frameStatus.nearestIndex + 1} — ${frameStatus.nearestTitle} (Nhấn O / ↑ để mở)`;
-      }
-
-      if (nextInfo !== lastNearestTextRef.current) {
-        lastNearestTextRef.current = nextInfo;
-        setNearestInfo(nextInfo);
-      }
-
-      const smStatus = christmas.getSnowmanStatus();
-      let nextSnowmanInfo: string;
-      if (smStatus.builtCount >= smStatus.totalCount) {
-        nextSnowmanInfo = `⛄ Đã tạo hoàn thiện ${smStatus.builtCount}/${smStatus.totalCount} người tuyết từ tuyết rơi`;
-      } else if (smStatus.activeSnowmanIndex !== -1) {
-        const pct = Math.min(
-          99,
-          Math.floor((smStatus.activeProgress * 100) / 5) * 5
-        );
-        nextSnowmanInfo = `⛄ Người tuyết #${smStatus.activeSnowmanIndex + 1}/${smStatus.totalCount} (${pct}%) — ${smStatus.activeStageLabel}`;
-      } else if (!smStatus.isOnline) {
-        nextSnowmanInfo = `⛄ Đang tạm dừng tạo người tuyết (${smStatus.builtCount}/${smStatus.totalCount}) — Offline`;
-      } else if (smStatus.builtCount === 0) {
-        nextSnowmanInfo = '⛄ Tuyết đang rơi nhẹ... sắp gom thành người tuyết';
-      } else {
-        nextSnowmanInfo = `⛄ Đã hoàn thiện ${smStatus.builtCount}/${smStatus.totalCount} người tuyết — tuyết đang tích tụ tiếp...`;
-      }
-
-      if (nextSnowmanInfo !== lastSnowmanTextRef.current) {
-        lastSnowmanTextRef.current = nextSnowmanInfo;
-        setSnowmanInfo(nextSnowmanInfo);
-      }
+      photoManager.update(dt, elapsed, 'NORMAL');
+      wishManager.update(dt, elapsed);
 
       christmas.controls.update();
       christmas.renderer.render(christmas.scene, christmas.camera);
@@ -276,23 +290,20 @@ export default function NoelExperience() {
       domEl.removeEventListener('pointerdown', handlePointerDown);
       domEl.removeEventListener('pointerup', handlePointerUp);
       domEl.removeEventListener('pointermove', handlePointerMove);
-      gestureController.dispose();
+      wishManager.dispose();
       christmas.dispose();
-      gestureCtrlRef.current = null;
       photoMgrRef.current = null;
+      wishMgrRef.current = null;
       chimeRef.current = null;
     };
-  }, []);
+  }, [roomSlug, loadRoomData, loadPublicWishes]);
 
   async function handlePhotoUpload(
     e: ChangeEvent<HTMLInputElement>
   ): Promise<void> {
     const files = e.target.files;
     if (!files?.length || !photoMgrRef.current) return;
-    const count = await photoMgrRef.current.loadUserPhotos(files);
-    if (count > 0) {
-      setStatusText(`Đã gắn ${count} ảnh của bạn lên cây thông Noel!`);
-    }
+    await photoMgrRef.current.loadUserPhotos(files);
     e.target.value = '';
   }
 
@@ -301,16 +312,15 @@ export default function NoelExperience() {
     setSoundOn(chimeRef.current.toggle());
   }
 
-  async function handleWebcamToggle(): Promise<void> {
-    if (!gestureCtrlRef.current || !webcamVideoRef.current) return;
-    setWebcamLoading(true);
-    // Keep video element rendered (not display:none) while starting stream on mobile Safari/Chrome
-    if (!webcamActive) setWebcamActive(true);
-    const active = await gestureCtrlRef.current.toggleWebcam(
-      webcamVideoRef.current
-    );
-    setWebcamLoading(false);
-    setWebcamActive(active);
+  function handleWishCreated(wish: WishItem, isLocalPreview?: boolean): void {
+    setWishes((prev) => {
+      const cleaned = isLocalPreview
+        ? prev
+        : prev.filter((w) => !w.id.startsWith('sample-'));
+      return [wish, ...cleaned].slice(0, 36);
+    });
+    wishMgrRef.current?.launchWish(wish);
+    chimeRef.current?.playWishLaunch();
   }
 
   return (
@@ -318,34 +328,64 @@ export default function NoelExperience() {
       <div id="scene-container" ref={sceneContainerRef} />
 
       <header className="hud-top">
-        <div className="brand-card glass">
-          <div className="brand-row">
-            <span className={`badge-mode ${mode === 'webcam' ? 'webcam' : ''}`}>
-              {mode === 'webcam' ? 'WEBCAM AI' : 'GIẢ LẬP PHÍM'}
-            </span>
-            <h1>Cây Thông Noel 3D</h1>
-          </div>
-          <p className="status-line">{statusText}</p>
-          <p className="nearest-line">{nearestInfo}</p>
-          <p className="snowman-line">{snowmanInfo}</p>
-        </div>
-
         <div className="action-bar">
-          <label
-            className="btn btn-gold"
-            htmlFor="photo-upload"
-            title="Tải ảnh của bạn lên khung ảnh trên cây thông"
-          >
-            <span>🖼️</span> Thêm ảnh của bạn
-          </label>
-          <input
-            id="photo-upload"
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={handlePhotoUpload}
-          />
+          {isCoupleRoom ? (
+            <>
+              {coupleRoom && (
+                <>
+                  <button
+                    className="btn btn-rose"
+                    type="button"
+                    onClick={() => setShowWishComposer(true)}
+                  >
+                    <span>💌</span> Thả lời chúc đôi
+                  </button>
+                  <button
+                    className="btn glass"
+                    type="button"
+                    onClick={() => setShowRoomShare(true)}
+                  >
+                    <span>🔗</span> Chia sẻ / QR
+                  </button>
+                </>
+              )}
+              <Link href="/" className="btn glass">
+                <span>🎄</span> Sảnh chung
+              </Link>
+            </>
+          ) : (
+            <>
+              <button
+                className="btn btn-rose"
+                type="button"
+                onClick={() => setShowCoupleCreator(true)}
+              >
+                <span>💌</span> Tạo link cặp đôi
+              </button>
+              <button
+                className="btn btn-gold"
+                type="button"
+                onClick={() => setShowWishComposer(true)}
+              >
+                <span>✨</span> Thả điều ước
+              </button>
+              <label
+                className="btn glass"
+                htmlFor="photo-upload"
+                title="Tải ảnh của bạn lên khung ảnh trên cây thông"
+              >
+                <span>🖼️</span> Thêm ảnh
+              </label>
+              <input
+                id="photo-upload"
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={handlePhotoUpload}
+              />
+            </>
+          )}
 
           <button
             className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
@@ -354,128 +394,76 @@ export default function NoelExperience() {
           >
             <span>🔔</span> {soundOn ? 'Chuông: Bật' : 'Chuông: Tắt'}
           </button>
-
-          <button
-            className={`btn glass ${webcamActive ? 'active-toggle' : ''}`}
-            type="button"
-            disabled={webcamLoading}
-            onClick={handleWebcamToggle}
-          >
-            <span>📷</span> {webcamActive ? 'Tắt Webcam' : 'Bật Webcam'}
-          </button>
-
-          <button
-            className="btn glass"
-            type="button"
-            onClick={() => setPanelVisible((v) => !v)}
-          >
-            <span>⌨️</span> {panelVisible ? 'Ẩn bảng phím' : 'Hiện bảng phím'}
-          </button>
         </div>
       </header>
 
-      <div className={`webcam-preview glass ${webcamActive ? '' : 'hidden'}`}>
-        <video ref={webcamVideoRef} autoPlay playsInline muted />
-        <span className="webcam-label">Webcam đang bật</span>
-      </div>
+      {/* Modals & Room Gates */}
+      {showWishComposer && (
+        <WishComposerModal
+          mode={isCoupleRoom ? 'couple' : 'public'}
+          roomSlug={roomSlug}
+          defaultAuthor={coupleRoom?.receiverName || ''}
+          defaultRecipient={coupleRoom?.senderName || ''}
+          supabaseConfigured={supabaseConfigured}
+          onClose={() => setShowWishComposer(false)}
+          onWishCreated={handleWishCreated}
+        />
+      )}
 
-      <aside
-        className={`simulator-panel glass ${panelVisible ? '' : 'collapsed'}`}
-      >
-        <div className="hand-preview">
-          <canvas
-            id="hand-canvas"
-            ref={handCanvasRef}
-            width={128}
-            height={128}
-          />
-          <div className="hand-caption">{handPoseLabel}</div>
-        </div>
+      {showCoupleCreator && (
+        <CoupleCreatorModal
+          supabaseConfigured={supabaseConfigured}
+          onClose={() => setShowCoupleCreator(false)}
+        />
+      )}
 
-        <div className="controls-grid">
-          <div className="panel-title">
-            <strong>Giả lập cử chỉ tay bằng bàn phím</strong>
-            <span className="hint">Bấm phím hoặc click trực tiếp</span>
-          </div>
+      {showRoomShare && coupleRoom && (
+        <RoomShareModal
+          room={coupleRoom}
+          onClose={() => setShowRoomShare(false)}
+        />
+      )}
 
-          <div className="gesture-buttons">
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-wave-left' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerWave(-2.2)}
-            >
-              <kbd>←</kbd> <kbd>A</kbd>
-              <div className="g-info">
-                <strong>Quơ tay trái</strong>
-                <span>Xoay cây ngược chiều</span>
-              </div>
-            </button>
+      {readingWishId && wishes.length > 0 && (
+        <WishReaderModal
+          wishes={wishes}
+          activeWishId={readingWishId}
+          isCoupleRoom={isCoupleRoom}
+          onSelectWish={(id) => setReadingWishId(id)}
+          onClose={() => setReadingWishId(null)}
+          onOpenReply={() => setShowWishComposer(true)}
+        />
+      )}
 
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-wave-right' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerWave(2.2)}
-            >
-              <kbd>→</kbd> <kbd>D</kbd>
-              <div className="g-info">
-                <strong>Quơ tay phải</strong>
-                <span>Xoay cây thuận chiều</span>
-              </div>
-            </button>
+      {lockedMeta && (
+        <RoomLockOverlay
+          slug={lockedMeta.slug}
+          lockReason={lockedMeta.lockReason}
+          senderName={lockedMeta.senderName}
+          receiverName={lockedMeta.receiverName}
+          title={lockedMeta.title}
+          unlockAt={lockedMeta.unlockAt}
+          onUnlocked={(room, unlockedWishes) =>
+            applyUnlockedRoomData(room, unlockedWishes)
+          }
+          onTimeReached={loadRoomData}
+        />
+      )}
 
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-fist' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerFist()}
-            >
-              <kbd>Space</kbd> <kbd>1</kbd>
-              <div className="g-info">
-                <strong>Nắm tay (Cú đấm)</strong>
-                <span>Cây thông như thường</span>
-              </div>
-            </button>
-
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-open-five' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerOpenFive()}
-            >
-              <kbd>5</kbd> <kbd>G</kbd>
-              <div className="g-info">
-                <strong>Xòe tay 5 ngón</strong>
-                <span>Show tất cả ảnh trên MH</span>
-              </div>
-            </button>
-
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-pinch-open' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerPinchOpen()}
-            >
-              <kbd>O</kbd> <kbd>↑</kbd>
-              <div className="g-info">
-                <strong>Trỏ &amp; Cái: MỞ</strong>
-                <span>Mở ảnh gần nhất</span>
-              </div>
-            </button>
-
-            <button
-              className={`gesture-btn ${activeBtn === 'btn-pinch-close' ? 'active' : ''}`}
-              type="button"
-              onClick={() => gestureCtrlRef.current?.triggerPinchClose()}
-            >
-              <kbd>C</kbd> <kbd>↓</kbd>
-              <div className="g-info">
-                <strong>Trỏ &amp; Cái: KHÉP</strong>
-                <span>
-                  Đóng ảnh (hoặc <kbd>F</kbd>)
-                </span>
-              </div>
-            </button>
+      {roomError && (
+        <div className="modal-backdrop lock-backdrop">
+          <div className="modal-card lock-card glass" role="dialog">
+            <div className="lock-icon">🎄</div>
+            <h2>Không mở được không gian Noel</h2>
+            <p className="modal-subtitle">{roomError}</p>
+            <div className="modal-actions" style={{ justifyContent: 'center' }}>
+              <Link href="/" className="btn btn-gold">
+                ← Về cây thông Giáng Sinh chung
+              </Link>
+            </div>
           </div>
         </div>
-      </aside>
+      )}
     </>
   );
 }
-

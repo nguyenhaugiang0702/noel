@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Noel 3D — Cây Thông & Cử Chỉ Tay',
+  title: 'Noel 3D — Cây Thông Giáng Sinh & Ngôi Sao Điều Ước Đôi',
   description:
-    'Ứng dụng Three.js vẽ cây thông Noel, cảnh trang trí Giáng Sinh, khung ảnh tương tác bằng cử chỉ tay hoặc giả lập bàn phím.',
+    'Cây thông Noel 3D lung linh, người tuyết tạo dần từ tuyết rơi và không gian thả ngôi sao điều ước dành riêng cho các cặp đôi.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
