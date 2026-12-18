@@ -67,3 +67,15 @@ create policy "Public read couple photos"
   to public
   using (bucket_id = 'couple-photos');
 
+-- 6. Persistent sliding-window rate-limit events (anti-spam across serverless instances)
+create table if not exists public.rate_limit_events (
+  id bigint generated always as identity primary key,
+  bucket_key text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_rate_limit_bucket_created
+  on public.rate_limit_events (bucket_key, created_at desc);
+
+alter table public.rate_limit_events enable row level security;
+

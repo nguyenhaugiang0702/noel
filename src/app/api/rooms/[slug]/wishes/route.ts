@@ -4,14 +4,18 @@ import {
   isSupabaseConfigured,
 } from '../../../../../lib/supabaseAdmin';
 import {
-  checkRateLimit,
-  getClientIp,
+  RATE_LIMIT_CONFIG,
   getUnlockCookieName,
   isValidSlug,
   sanitizeMultilineText,
   sanitizeText,
   verifyUnlockToken,
 } from '../../../../../lib/security';
+import {
+  checkPersistentRateLimit,
+  createRateLimitResponse,
+  formatRetryAfterVietnamese,
+} from '../../../../../lib/rateLimiter';
 import {
   type DbWishRow,
   fetchRoomBySlug,
@@ -38,16 +42,15 @@ export async function POST(
     return NextResponse.json({ error: 'Link không hợp lệ.' }, { status: 404 });
   }
 
-  const ip = getClientIp(req);
-  const limit = checkRateLimit(
-    `room-wish:${slug.toLowerCase()}:${ip}`,
-    15,
-    60 * 60 * 1000
+  const rateLimit = await checkPersistentRateLimit(
+    req,
+    `room-wish:${slug.toLowerCase()}`,
+    RATE_LIMIT_CONFIG.roomWish
   );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: 'Bạn đã gửi khá nhiều lời chúc trong giờ qua, thử lại sau chút nhé!' },
-      { status: 429 }
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(
+      rateLimit,
+      `Bạn đã gửi tối đa ${RATE_LIMIT_CONFIG.roomWish.maxRequests} lời chúc trong 1 giờ. Thử lại sau ${formatRetryAfterVietnamese(rateLimit.retryAfterSec)} nhé!`
     );
   }
 
@@ -128,11 +131,14 @@ export async function POST(
     );
   }
 
-  return NextResponse.json(
+  await rateLimit.recordUsage();
+
+  const response = NextResponse.json(
     {
       wish: mapWishRow(data as DbWishRow),
     },
     { status: 201 }
   );
+  return rateLimit.applyCookie(response);
 }
 

@@ -6,12 +6,16 @@ import {
   isUsingPublishableKeyMistake,
 } from '../../../lib/supabaseAdmin';
 import {
-  checkRateLimit,
+  RATE_LIMIT_CONFIG,
   containsBlockedPublicContent,
-  getClientIp,
   sanitizeMultilineText,
   sanitizeText,
 } from '../../../lib/security';
+import {
+  checkPersistentRateLimit,
+  createRateLimitResponse,
+  formatRetryAfterVietnamese,
+} from '../../../lib/rateLimiter';
 import { type DbWishRow, mapWishRow } from '../../../lib/roomDb';
 import { isValidStarColor } from '../../../lib/wishTypes';
 
@@ -69,14 +73,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ip = getClientIp(req);
-  const limit = checkRateLimit(`pub-wish:${ip}`, 10, 60 * 60 * 1000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Bạn vừa thả khá nhiều điều ước rồi. Hãy thử lại sau khoảng ${Math.ceil(limit.retryAfterSec / 60)} phút nhé!`,
-      },
-      { status: 429 }
+  const rateLimit = await checkPersistentRateLimit(
+    req,
+    'pub-wish',
+    RATE_LIMIT_CONFIG.publicWish
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(
+      rateLimit,
+      `Bạn đã thả tối đa ${RATE_LIMIT_CONFIG.publicWish.maxRequests} điều ước trong 1 giờ. Hãy thử lại sau khoảng ${formatRetryAfterVietnamese(rateLimit.retryAfterSec)} nhé!`
     );
   }
 
@@ -147,12 +152,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json(
+  await rateLimit.recordUsage();
+
+  const response = NextResponse.json(
     {
       configured: true,
       wish: mapWishRow(data as DbWishRow),
     },
     { status: 201 }
   );
+  return rateLimit.applyCookie(response);
 }
 

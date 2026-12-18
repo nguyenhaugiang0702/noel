@@ -1,7 +1,52 @@
 import crypto from 'node:crypto';
-import type { NextRequest } from 'next/server';
+import type { NextRequest, NextResponse } from 'next/server';
 
 const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+function parsePositiveIntEnv(
+  raw: string | undefined,
+  fallback: number
+): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * Centralized anti-spam rate-limit rules (maxRequests configurable via env).
+ */
+export const RATE_LIMIT_CONFIG = {
+  /** Tạo link cặp đôi (POST /api/rooms): mặc định 5 lượt / 1 giờ */
+  createRoom: {
+    get maxRequests(): number {
+      return parsePositiveIntEnv(process.env.RATE_LIMIT_CREATE_ROOM_MAX, 5);
+    },
+    windowMs: 60 * 60 * 1000,
+  },
+  /** Thả điều ước công khai (POST /api/public-wishes): mặc định 5 lượt / 1 giờ */
+  publicWish: {
+    get maxRequests(): number {
+      return parsePositiveIntEnv(process.env.RATE_LIMIT_PUBLIC_WISH_MAX, 5);
+    },
+    windowMs: 60 * 60 * 1000,
+  },
+  /** Thả lời chúc trong phòng đôi (POST /api/rooms/[slug]/wishes): mặc định 15 lượt / 1 giờ */
+  roomWish: {
+    get maxRequests(): number {
+      return parsePositiveIntEnv(process.env.RATE_LIMIT_ROOM_WISH_MAX, 15);
+    },
+    windowMs: 60 * 60 * 1000,
+  },
+  /** Thử nhập mật mã phòng đôi (POST /api/rooms/[slug]/unlock): mặc định 12 lượt / 15 phút */
+  roomUnlock: {
+    get maxRequests(): number {
+      return parsePositiveIntEnv(process.env.RATE_LIMIT_ROOM_UNLOCK_MAX, 12);
+    },
+    windowMs: 15 * 60 * 1000,
+  },
+} as const;
+
+export const CLIENT_ID_COOKIE_NAME = 'noel_cid';
 
 export function generateRoomSlug(length = 9): string {
   const bytes = crypto.randomBytes(length);
@@ -129,28 +174,133 @@ export function getClientIp(req: NextRequest): string {
   return realIp || 'unknown';
 }
 
-export function checkRateLimit(
-  bucketKey: string,
-  maxRequests: number,
-  windowMs: number
-): { allowed: boolean; retryAfterSec: number } {
-  const now = Date.now();
-  const cutoff = now - windowMs;
-  const timestamps = (rateLimitStore.get(bucketKey) ?? []).filter(
-    (ts) => ts > cutoff
-  );
+export function hashClientIp(ip: string): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`ip:${ip}`)
+    .digest('hex')
+    .slice(0, 20);
+}
 
-  if (timestamps.length >= maxRequests) {
-    const oldest = timestamps[0] ?? now;
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-    rateLimitStore.set(bucketKey, timestamps);
-    return { allowed: false, retryAfterSec };
+function signClientDeviceId(id: string): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`noel-cid:${id}`)
+    .digest('hex')
+    .slice(0, 24);
+}
+
+/**
+ * Resolves a tamper-proof signed HttpOnly device identifier cookie so rate limits
+ * still hold even if a user switches between Wi-Fi and 4G.
+ */
+export function resolveClientDeviceId(req: NextRequest): {
+  deviceId: string;
+  signedCookieValue: string;
+  isNew: boolean;
+} {
+  const raw = req.cookies.get(CLIENT_ID_COOKIE_NAME)?.value;
+  if (raw) {
+    const parts = raw.split('.');
+    if (parts.length === 2) {
+      const [id, sig] = parts;
+      if (/^[0-9a-f]{16}$/.test(id) && /^[0-9a-f]{24}$/.test(sig)) {
+        const expected = signClientDeviceId(id);
+        const a = Buffer.from(sig);
+        const b = Buffer.from(expected);
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+          return { deviceId: id, signedCookieValue: raw, isNew: false };
+        }
+      }
+    }
   }
 
-  timestamps.push(now);
-  rateLimitStore.set(bucketKey, timestamps);
+  const freshId = crypto.randomBytes(8).toString('hex');
+  const freshSig = signClientDeviceId(freshId);
+  return {
+    deviceId: freshId,
+    signedCookieValue: `${freshId}.${freshSig}`,
+    isNew: true,
+  };
+}
 
-  // Prevent unbounded growth under heavy public traffic
+export function attachClientDeviceCookie(
+  response: NextResponse,
+  signedCookieValue: string
+): NextResponse {
+  response.cookies.set(CLIENT_ID_COOKIE_NAME, signedCookieValue, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  return response;
+}
+
+export function peekInMemoryRateLimit(
+  bucketKeys: readonly string[],
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number; remaining: number } {
+  const now = Date.now();
+  const cutoff = now - windowMs;
+  let maxCount = 0;
+  let longestRetrySec = 0;
+
+  for (const key of bucketKeys) {
+    const timestamps = (rateLimitStore.get(key) ?? []).filter(
+      (ts) => ts > cutoff
+    );
+    if (timestamps.length) {
+      rateLimitStore.set(key, timestamps);
+    } else {
+      rateLimitStore.delete(key);
+    }
+
+    if (timestamps.length > maxCount) {
+      maxCount = timestamps.length;
+    }
+
+    if (timestamps.length >= maxRequests) {
+      const blockingTs =
+        timestamps[timestamps.length - maxRequests] ?? timestamps[0] ?? now;
+      const retrySec = Math.max(
+        1,
+        Math.ceil((blockingTs + windowMs - now) / 1000)
+      );
+      if (retrySec > longestRetrySec) {
+        longestRetrySec = retrySec;
+      }
+    }
+  }
+
+  if (longestRetrySec > 0) {
+    return { allowed: false, retryAfterSec: longestRetrySec, remaining: 0 };
+  }
+
+  return {
+    allowed: true,
+    retryAfterSec: 0,
+    remaining: Math.max(0, maxRequests - maxCount),
+  };
+}
+
+export function recordInMemoryRateLimit(
+  bucketKeys: readonly string[],
+  windowMs: number
+): void {
+  const now = Date.now();
+  const cutoff = now - windowMs;
+
+  for (const key of bucketKeys) {
+    const timestamps = (rateLimitStore.get(key) ?? []).filter(
+      (ts) => ts > cutoff
+    );
+    timestamps.push(now);
+    rateLimitStore.set(key, timestamps);
+  }
+
   if (rateLimitStore.size > 4000) {
     for (const [k, list] of rateLimitStore.entries()) {
       if (!list.length || list[list.length - 1] <= cutoff) {
@@ -158,7 +308,18 @@ export function checkRateLimit(
       }
     }
   }
+}
 
+export function checkRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number } {
+  const res = peekInMemoryRateLimit([bucketKey], maxRequests, windowMs);
+  if (!res.allowed) {
+    return { allowed: false, retryAfterSec: res.retryAfterSec };
+  }
+  recordInMemoryRateLimit([bucketKey], windowMs);
   return { allowed: true, retryAfterSec: 0 };
 }
 

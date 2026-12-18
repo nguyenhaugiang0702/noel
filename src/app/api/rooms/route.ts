@@ -5,15 +5,19 @@ import {
   isSupabaseConfigured,
 } from '../../../lib/supabaseAdmin';
 import {
-  checkRateLimit,
+  RATE_LIMIT_CONFIG,
   createUnlockToken,
   generateRoomSlug,
-  getClientIp,
   getUnlockCookieName,
   hashPasscode,
   sanitizeMultilineText,
   sanitizeText,
 } from '../../../lib/security';
+import {
+  checkPersistentRateLimit,
+  createRateLimitResponse,
+  formatRetryAfterVietnamese,
+} from '../../../lib/rateLimiter';
 import {
   type DbCoupleRoomRow,
   type DbWishRow,
@@ -39,14 +43,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ip = getClientIp(req);
-  const limit = checkRateLimit(`create-room:${ip}`, 8, 60 * 60 * 1000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Bạn đã tạo khá nhiều phòng liên tiếp. Thử lại sau ${Math.ceil(limit.retryAfterSec / 60)} phút nhé!`,
-      },
-      { status: 429 }
+  const rateLimit = await checkPersistentRateLimit(
+    req,
+    'create-room',
+    RATE_LIMIT_CONFIG.createRoom
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(
+      rateLimit,
+      `Bạn đã tạo tối đa ${RATE_LIMIT_CONFIG.createRoom.maxRequests} link cặp đôi trong 1 giờ. Thử lại sau ${formatRetryAfterVietnamese(rateLimit.retryAfterSec)} nhé!`
     );
   }
 
@@ -268,6 +273,8 @@ export async function POST(req: NextRequest) {
     console.error('[POST /api/rooms] insert initial wish failed:', wishError?.message);
   }
 
+  await rateLimit.recordUsage();
+
   const response = NextResponse.json(
     {
       configured: true,
@@ -292,6 +299,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return response;
+  return rateLimit.applyCookie(response);
 }
 

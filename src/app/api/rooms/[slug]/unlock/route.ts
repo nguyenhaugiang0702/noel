@@ -1,14 +1,18 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '../../../../../lib/supabaseAdmin';
 import {
-  checkRateLimit,
+  RATE_LIMIT_CONFIG,
   createUnlockToken,
-  getClientIp,
   getUnlockCookieName,
   isValidSlug,
   sanitizeText,
   verifyPasscode,
 } from '../../../../../lib/security';
+import {
+  checkPersistentRateLimit,
+  createRateLimitResponse,
+  formatRetryAfterVietnamese,
+} from '../../../../../lib/rateLimiter';
 import {
   fetchRoomBySlug,
   fetchRoomWishes,
@@ -34,18 +38,15 @@ export async function POST(
     return NextResponse.json({ error: 'Link không hợp lệ.' }, { status: 404 });
   }
 
-  const ip = getClientIp(req);
-  const limit = checkRateLimit(
-    `unlock:${slug.toLowerCase()}:${ip}`,
-    12,
-    15 * 60 * 1000
+  const rateLimit = await checkPersistentRateLimit(
+    req,
+    `unlock:${slug.toLowerCase()}`,
+    RATE_LIMIT_CONFIG.roomUnlock
   );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Bạn đã nhập sai mật mã nhiều lần. Thử lại sau ${Math.ceil(limit.retryAfterSec / 60)} phút nhé.`,
-      },
-      { status: 429 }
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(
+      rateLimit,
+      `Bạn đã nhập sai mật mã nhiều lần. Thử lại sau ${formatRetryAfterVietnamese(rateLimit.retryAfterSec)} nhé.`
     );
   }
 
@@ -83,9 +84,12 @@ export async function POST(
   }
 
   if (roomRow.passcode_hash && !verifyPasscode(passcode, roomRow.passcode_hash)) {
-    return NextResponse.json(
-      { error: 'Mật mã chưa đúng rồi, thử lại mật mã kỷ niệm của hai bạn nhé!' },
-      { status: 401 }
+    await rateLimit.recordUsage();
+    return rateLimit.applyCookie(
+      NextResponse.json(
+        { error: 'Mật mã chưa đúng rồi, thử lại mật mã kỷ niệm của hai bạn nhé!' },
+        { status: 401 }
+      )
     );
   }
 
@@ -108,6 +112,6 @@ export async function POST(
     });
   }
 
-  return response;
+  return rateLimit.applyCookie(response);
 }
 
