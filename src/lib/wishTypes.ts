@@ -96,32 +96,32 @@ export interface CoupleRoomSummary {
 
 export type RoomApiResponse =
   | {
-      configured: boolean;
-      notFound?: boolean;
-      locked: true;
-      lockReason: 'time' | 'passcode';
-      room: {
-        slug: string;
-        senderName: string;
-        receiverName: string;
-        title: string | null;
-        hasPasscode: boolean;
-        unlockAt: string | null;
-      };
-    }
-  | {
-      configured: boolean;
-      notFound?: boolean;
-      locked: false;
-      room: CoupleRoomSummary;
-      wishes: WishItem[];
+    configured: boolean;
+    notFound?: boolean;
+    locked: true;
+    lockReason: 'time' | 'passcode';
+    room: {
+      slug: string;
+      senderName: string;
+      receiverName: string;
+      title: string | null;
+      hasPasscode: boolean;
+      unlockAt: string | null;
     };
+  }
+  | {
+    configured: boolean;
+    notFound?: boolean;
+    locked: false;
+    room: CoupleRoomSummary;
+    wishes: WishItem[];
+  };
 
 export const SAMPLE_PUBLIC_WISHES: WishItem[] = [
   {
     id: 'sample-1',
     authorName: 'Minh',
-    recipientName: 'Linh',
+    recipientName: 'Lan',
     message:
       'Chúc em mùa Giáng Sinh thật ấm áp. Mong năm sau và nhiều năm sau nữa vẫn nắm tay nhau đi qua mọi mùa đông nhé!',
     starColor: 'rose',

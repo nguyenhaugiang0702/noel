@@ -364,7 +364,7 @@ export function WishComposerModal({
               <input
                 type="text"
                 maxLength={40}
-                placeholder="VD: Linh ❤️"
+                placeholder="VD: Lan ❤️"
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
               />
@@ -704,7 +704,7 @@ export function CoupleCreatorModal({
                 <input
                   type="text"
                   maxLength={40}
-                  placeholder="VD: Linh"
+                  placeholder="VD: Lan"
                   value={receiverName}
                   onChange={(e) => setReceiverName(e.target.value)}
                   required
