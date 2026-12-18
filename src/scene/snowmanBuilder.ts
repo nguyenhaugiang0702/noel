@@ -16,9 +16,16 @@ export interface ActiveSnowTarget {
   strength: number;
 }
 
+export interface WindGustState {
+  strength: number;
+  dirX: number;
+  dirZ: number;
+}
+
 export interface SnowmanBuilderHandle {
   update: (elapsed: number, dt: number) => void;
   getActiveBuildTarget: () => ActiveSnowTarget | null;
+  getWindGust: () => WindGustState;
   getStatus: () => SnowmanProgressStatus;
   dispose: () => void;
 }
@@ -94,9 +101,22 @@ interface BuiltSnowmanInstance {
     head: boolean;
     hat: boolean;
   };
+  windPuffTriggered: boolean;
   currentBuildLocalY: number;
   completedAtOnlineTime: number | null;
 }
+
+export const SNOWMAN_WIND_CYCLE = {
+  /** Delay (seconds) after all 3 snowmen finish building before the wind blows them away */
+  delayAfterAllBuiltSec: 15,
+  /** Duration (seconds) of the wind gust blowing the snowmen away */
+  windBlowDurationSec: 4.2,
+  /** Delay (seconds) after the wind clears before rebuilding the snowmen again */
+  rebuildDelaySec: 4.0,
+} as const;
+
+const WIND_DIR_X = 0.97;
+const WIND_DIR_Z = -0.24;
 
 const SNOWMAN_PRESETS: SnowmanPreset[] = [
   {
@@ -780,10 +800,47 @@ export function createSnowmanBuilder(
         head: false,
         hat: false,
       },
+      windPuffTriggered: false,
       currentBuildLocalY: 0.4,
       completedAtOnlineTime: null,
     };
   });
+
+  const firstBuildStart = Math.min(
+    ...SNOWMAN_PRESETS.map((p) => p.startTime)
+  );
+  const allBuiltTime = Math.max(
+    ...SNOWMAN_PRESETS.map((p) => p.startTime + p.buildDuration)
+  );
+  const windStartTime =
+    allBuiltTime + SNOWMAN_WIND_CYCLE.delayAfterAllBuiltSec;
+  const windEndTime = windStartTime + SNOWMAN_WIND_CYCLE.windBlowDurationSec;
+  const rebuildStartTime = windEndTime + SNOWMAN_WIND_CYCLE.rebuildDelaySec;
+
+  const staggerOffsets = (() => {
+    const order = SNOWMAN_PRESETS.map((p, idx) => ({ idx, x: p.x })).sort(
+      (a, b) => a.x - b.x
+    );
+    const offsets = new Array<number>(SNOWMAN_PRESETS.length).fill(0);
+    const stepValues = [0, 0.07, 0.15];
+    order.forEach((entry, rank) => {
+      offsets[entry.idx] = stepValues[rank] ?? rank * 0.07;
+    });
+    return offsets;
+  })();
+
+  function worldToSnowmanLocalDir(
+    rotY: number,
+    wx: number,
+    wz: number
+  ): { lx: number; lz: number } {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    return {
+      lx: wx * cos - wz * sin,
+      lz: wx * sin + wz * cos,
+    };
+  }
 
   function emitSnowPuff(
     sm: BuiltSnowmanInstance,
@@ -809,7 +866,37 @@ export function createSnowmanBuilder(
     sm.puffPoints.visible = true;
   }
 
-  function updatePuffParticles(sm: BuiltSnowmanInstance, dt: number): void {
+  function emitWindSnowBurst(
+    sm: BuiltSnowmanInstance,
+    localWindX: number,
+    localWindZ: number
+  ): void {
+    const count = sm.puffParticles.length;
+    for (let i = 0; i < count; i++) {
+      const p = sm.puffParticles[i];
+      const hRatio = i / Math.max(1, count - 1);
+      const jitterAngle = Math.random() * Math.PI * 2;
+      const spreadR = 0.15 + Math.random() * 0.42;
+      p.x = Math.cos(jitterAngle) * spreadR;
+      p.y = 0.25 + hRatio * 2.1 + (Math.random() - 0.5) * 0.18;
+      p.z = Math.sin(jitterAngle) * spreadR;
+      const windSpeed = 2.6 + Math.random() * 3.4;
+      p.vx = localWindX * windSpeed + (Math.random() - 0.5) * 1.1;
+      p.vy = 0.9 + Math.random() * 1.5;
+      p.vz = localWindZ * windSpeed + (Math.random() - 0.5) * 1.1;
+      p.age = 0;
+      p.life = 1.4 + Math.random() * 0.95;
+    }
+    sm.puffPoints.visible = true;
+  }
+
+  function updatePuffParticles(
+    sm: BuiltSnowmanInstance,
+    dt: number,
+    localWindX = 0,
+    localWindZ = 0,
+    windStrength = 0
+  ): void {
     if (!sm.puffPoints.visible) return;
     const pos = sm.puffGeo.attributes.position.array as Float32Array;
     let maxAlpha = 0;
@@ -820,12 +907,16 @@ export function createSnowmanBuilder(
       if (p.age < p.life) {
         p.age += dt;
         const lifeRatio = clamp01(p.age / p.life);
+        if (windStrength > 0) {
+          p.vx += localWindX * windStrength * 6.5 * dt;
+          p.vz += localWindZ * windStrength * 6.5 * dt;
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;
-        p.vx *= Math.exp(-2.8 * dt);
-        p.vz *= Math.exp(-2.8 * dt);
-        p.vy -= 2.2 * dt; // Gentle snow gravity
+        p.vx *= Math.exp((windStrength > 0 ? -0.9 : -2.8) * dt);
+        p.vz *= Math.exp((windStrength > 0 ? -0.9 : -2.8) * dt);
+        p.vy -= (windStrength > 0 ? 1.15 : 2.2) * dt;
         pos[i * 3] = p.x;
         pos[i * 3 + 1] = Math.max(0.02, p.y);
         pos[i * 3 + 2] = p.z;
@@ -842,6 +933,105 @@ export function createSnowmanBuilder(
     if (!anyAlive) {
       sm.puffPoints.visible = false;
     }
+  }
+
+  function resetSnowman(sm: BuiltSnowmanInstance): void {
+    sm.frostRing.visible = false;
+    sm.frostRing.position.set(0, 0.03, 0);
+    sm.frostRing.rotation.set(-Math.PI / 2, 0, 0);
+    sm.frostRing.scale.set(1, 1, 1);
+    sm.frostRingMat.opacity = 0;
+
+    sm.snowMound.visible = false;
+    sm.snowMound.position.set(0, -0.03, 0);
+    sm.snowMound.rotation.set(0, 0, 0);
+    sm.snowMound.scale.set(1, 1, 1);
+
+    sm.bodyPivot.position.set(0, 0, 0);
+    sm.bodyPivot.rotation.set(0, 0, 0);
+    sm.bodyPivot.scale.set(1, 1, 1);
+
+    sm.bottomGroup.visible = false;
+    sm.bottomGroup.position.set(0, 0.56, 0);
+    sm.bottomGroup.rotation.set(0, 0, 0);
+    sm.bottomGroup.scale.set(1, 1, 1);
+
+    sm.middleGroup.visible = false;
+    sm.middleGroup.position.set(0, 1.42, 0);
+    sm.middleGroup.rotation.set(0, 0, 0);
+    sm.middleGroup.scale.set(1, 1, 1);
+
+    sm.scarfGroup.visible = false;
+    sm.scarfGroup.position.set(0, 0.36, 0);
+    sm.scarfGroup.rotation.set(0, 0, 0);
+    sm.scarfGroup.scale.set(1, 1, 1);
+    sm.scarfRing.scale.set(1, 1, 1);
+    sm.scarfTailPivot.position.set(0.21, -0.02, 0.24);
+    sm.scarfTailPivot.rotation.set(0, 0, 0);
+    sm.scarfTailPivot.scale.set(1, 1, 1);
+
+    sm.buttons.forEach((btn) => {
+      btn.visible = false;
+      btn.scale.set(1, 1, 1);
+    });
+
+    sm.leftArmPivot.visible = false;
+    sm.leftArmPivot.position.set(-0.4, 0.12, 0);
+    sm.leftArmPivot.rotation.set(0, 0, 0);
+    sm.leftArmPivot.scale.set(1, 1, 1);
+
+    sm.rightArmPivot.visible = false;
+    sm.rightArmPivot.position.set(0.4, 0.12, 0);
+    sm.rightArmPivot.rotation.set(0, 0, 0);
+    sm.rightArmPivot.scale.set(1, 1, 1);
+
+    sm.headGroup.visible = false;
+    sm.headGroup.position.set(0, 2.04, 0);
+    sm.headGroup.rotation.set(0, 0, 0);
+    sm.headGroup.scale.set(1, 1, 1);
+
+    sm.eyes.forEach((eye) => {
+      eye.visible = false;
+      eye.scale.set(1, 1, 1);
+    });
+    sm.cheeks.forEach((cheek) => {
+      cheek.visible = false;
+      cheek.scale.set(1.25, 0.78, 0.55);
+    });
+    sm.smilePebbles.forEach((pebble) => {
+      pebble.visible = false;
+      pebble.scale.set(1, 1, 1);
+    });
+
+    sm.noseGroup.visible = false;
+    sm.noseGroup.position.set(0, 0, 0.3);
+    sm.noseGroup.rotation.set(0, 0, 0);
+    sm.noseGroup.scale.set(1, 1, 1);
+
+    sm.hatGroup.visible = false;
+    sm.hatGroup.position.set(0, 0.27, 0);
+    sm.hatGroup.rotation.set(0, 0, 0);
+    sm.hatGroup.scale.set(1, 1, 1);
+
+    sm.vortexPoints.visible = false;
+    sm.vortexMat.opacity = 0;
+
+    sm.puffPoints.visible = false;
+    sm.puffMat.opacity = 0;
+    const puffPos = sm.puffGeo.attributes.position.array as Float32Array;
+    for (let i = 0; i < sm.puffParticles.length; i++) {
+      sm.puffParticles[i].age = 99;
+      puffPos[i * 3 + 1] = -20;
+    }
+    sm.puffGeo.attributes.position.needsUpdate = true;
+
+    sm.triggeredPuffs.bottom = false;
+    sm.triggeredPuffs.middle = false;
+    sm.triggeredPuffs.head = false;
+    sm.triggeredPuffs.hat = false;
+    sm.windPuffTriggered = false;
+    sm.currentBuildLocalY = 0.4;
+    sm.completedAtOnlineTime = null;
   }
 
   function updateVortexParticles(
@@ -904,6 +1094,11 @@ export function createSnowmanBuilder(
   document.addEventListener('visibilitychange', handleVisibilityChange);
 
   let activeTarget: ActiveSnowTarget | null = null;
+  let windGustState: WindGustState = {
+    strength: 0,
+    dirX: WIND_DIR_X,
+    dirZ: WIND_DIR_Z,
+  };
   let statusSnapshot: SnowmanProgressStatus = {
     builtCount: 0,
     totalCount: snowmen.length,
@@ -1269,31 +1464,237 @@ export function createSnowmanBuilder(
     return { progress, isBuilding, isComplete };
   }
 
+  function updateSnowmanWindBlow(
+    sm: BuiltSnowmanInstance,
+    gustT: number,
+    elapsed: number,
+    dt: number,
+    staggerOffset: number
+  ): void {
+    const localT = clamp01(
+      (gustT - staggerOffset) / Math.max(0.25, 1 - staggerOffset)
+    );
+    const { lx: localWindX, lz: localWindZ } = worldToSnowmanLocalDir(
+      sm.preset.rotY,
+      WIND_DIR_X,
+      WIND_DIR_Z
+    );
+
+    sm.frostRing.visible = false;
+    sm.vortexPoints.visible = false;
+    sm.vortexMat.opacity = 0;
+
+    if (localT >= 0.14 && !sm.windPuffTriggered) {
+      sm.windPuffTriggered = true;
+      emitWindSnowBurst(sm, localWindX, localWindZ);
+    }
+
+    // Early lean & scarf/arm flail before body parts break free
+    const leanP = clamp01(localT / 0.28);
+    const leanEase = easeInOutSine(leanP);
+    sm.bodyPivot.position.set(
+      localWindX * leanEase * 0.16,
+      0,
+      localWindZ * leanEase * 0.16
+    );
+    sm.bodyPivot.rotation.set(
+      localWindZ * leanEase * 0.22,
+      0,
+      -localWindX * leanEase * 0.26
+    );
+    sm.bodyPivot.scale.set(1, 1, 1);
+
+    sm.scarfTailPivot.rotation.z =
+      -localWindX * (0.45 + leanEase * 0.65) +
+      Math.sin(elapsed * 22 + sm.preset.phaseOffset) * 0.28;
+    sm.scarfTailPivot.rotation.x =
+      localWindZ * 0.45 +
+      Math.cos(elapsed * 19 + sm.preset.phaseOffset) * 0.2;
+    sm.leftArmPivot.rotation.z =
+      -0.4 - leanEase * 0.55 + Math.sin(elapsed * 18) * 0.18;
+    sm.rightArmPivot.rotation.z =
+      0.4 + leanEase * 0.55 + Math.cos(elapsed * 18) * 0.18;
+
+    // 1. Hat lifts off and spins away first (0.06 .. 0.62)
+    const hatT = clamp01((localT - 0.06) / 0.56);
+    if (hatT >= 1) {
+      sm.hatGroup.visible = false;
+    } else if (hatT > 0) {
+      const he = hatT * hatT;
+      sm.hatGroup.position.set(
+        localWindX * he * 5.2,
+        0.27 + Math.sin(hatT * Math.PI * 0.72) * 2.1 + he * 1.4,
+        localWindZ * he * 5.2
+      );
+      sm.hatGroup.rotation.set(hatT * 3.8, hatT * 6.5, hatT * 4.2);
+      sm.hatGroup.scale.setScalar(Math.max(0.001, 1 - he * 0.92));
+    }
+
+    // 2. Head detaches, arcs downwind and disappears (0.18 .. 0.76)
+    const headT = clamp01((localT - 0.18) / 0.58);
+    if (headT >= 1) {
+      sm.headGroup.visible = false;
+    } else if (headT > 0) {
+      const he = headT * headT;
+      sm.headGroup.position.set(
+        localWindX * he * 6.2,
+        2.04 + Math.sin(headT * Math.PI * 0.8) * 1.15 + he * 0.75,
+        localWindZ * he * 6.2
+      );
+      sm.headGroup.rotation.set(
+        localWindZ * headT * 4.0,
+        headT * 3.2,
+        -localWindX * headT * 4.6
+      );
+      sm.headGroup.scale.setScalar(Math.max(0.001, 1 - Math.pow(headT, 1.35)));
+    }
+
+    // 3. Middle torso + scarf + twig arms sweep downwind (0.28 .. 0.86)
+    const midT = clamp01((localT - 0.28) / 0.58);
+    if (midT >= 1) {
+      sm.middleGroup.visible = false;
+    } else if (midT > 0) {
+      const me = midT * midT;
+      sm.middleGroup.position.set(
+        localWindX * me * 6.6,
+        1.42 + Math.sin(midT * Math.PI * 0.75) * 0.9 + me * 0.5,
+        localWindZ * me * 6.6
+      );
+      sm.middleGroup.rotation.set(
+        localWindZ * midT * 3.2,
+        midT * 2.4,
+        -localWindX * midT * 3.8
+      );
+      sm.middleGroup.scale.setScalar(Math.max(0.001, 1 - Math.pow(midT, 1.35)));
+    }
+
+    // 4. Bottom snowball rolls/lifts downwind (0.38 .. 0.94)
+    const botT = clamp01((localT - 0.38) / 0.56);
+    if (botT >= 1) {
+      sm.bottomGroup.visible = false;
+    } else if (botT > 0) {
+      const be = botT * botT;
+      sm.bottomGroup.position.set(
+        localWindX * be * 5.8,
+        0.56 + Math.sin(botT * Math.PI * 0.7) * 0.55 + be * 0.3,
+        localWindZ * be * 5.8
+      );
+      sm.bottomGroup.rotation.set(
+        localWindZ * botT * 2.8,
+        botT * 1.9,
+        -localWindX * botT * 3.2
+      );
+      sm.bottomGroup.scale.setScalar(Math.max(0.001, 1 - Math.pow(botT, 1.35)));
+    }
+
+    // 5. Base snow mound erodes away into the wind (0.45 .. 0.96)
+    const moundT = clamp01((localT - 0.45) / 0.51);
+    if (moundT >= 1) {
+      sm.snowMound.visible = false;
+    } else if (moundT > 0) {
+      const ms = Math.max(0.001, 1 - easeOutCubic(moundT));
+      sm.snowMound.position.set(
+        localWindX * moundT * 1.1,
+        -0.03,
+        localWindZ * moundT * 1.1
+      );
+      sm.snowMound.scale.set(ms, 0.25 * ms, ms);
+    }
+
+    if (localT >= 0.98) {
+      sm.snowMound.visible = false;
+      sm.bottomGroup.visible = false;
+      sm.middleGroup.visible = false;
+      sm.headGroup.visible = false;
+      sm.hatGroup.visible = false;
+    }
+
+    updatePuffParticles(
+      sm,
+      dt,
+      localWindX,
+      localWindZ,
+      Math.sin(gustT * Math.PI)
+    );
+  }
+
   function update(elapsed: number, dt: number): void {
     const safeDt = Math.min(Math.max(dt, 0), 0.05);
     if (isOnline && isTabVisible) {
       onlineElapsed += safeDt;
     }
 
+    if (onlineElapsed >= rebuildStartTime) {
+      for (let i = 0; i < snowmen.length; i++) {
+        resetSnowman(snowmen[i]);
+      }
+      onlineElapsed = firstBuildStart;
+      windGustState = {
+        strength: 0,
+        dirX: WIND_DIR_X,
+        dirZ: WIND_DIR_Z,
+      };
+    }
+
     let builtCount = 0;
     let activeIdx = -1;
     let activeProg = 0;
+    let activeLabel = '';
     let nextActiveTarget: ActiveSnowTarget | null = null;
 
-    for (let i = 0; i < snowmen.length; i++) {
-      const sm = snowmen[i];
-      const res = updateSnowmanAssemblyAndIdle(sm, elapsed, safeDt);
-      if (res.isComplete) {
-        builtCount++;
-      } else if (res.isBuilding && activeIdx === -1) {
-        activeIdx = i;
-        activeProg = res.progress;
-        nextActiveTarget = {
-          x: sm.preset.x,
-          y: sm.groundY + sm.currentBuildLocalY * sm.preset.scale,
-          z: sm.preset.z,
-          strength: Math.sin(Math.min(1, res.progress * 3) * Math.PI * 0.5),
-        };
+    if (onlineElapsed < windStartTime) {
+      windGustState = {
+        strength: 0,
+        dirX: WIND_DIR_X,
+        dirZ: WIND_DIR_Z,
+      };
+
+      for (let i = 0; i < snowmen.length; i++) {
+        const sm = snowmen[i];
+        const res = updateSnowmanAssemblyAndIdle(sm, elapsed, safeDt);
+        if (res.isComplete) {
+          builtCount++;
+        } else if (res.isBuilding && activeIdx === -1) {
+          activeIdx = i;
+          activeProg = res.progress;
+          activeLabel = getStageLabel(activeProg);
+          nextActiveTarget = {
+            x: sm.preset.x,
+            y: sm.groundY + sm.currentBuildLocalY * sm.preset.scale,
+            z: sm.preset.z,
+            strength: Math.sin(Math.min(1, res.progress * 3) * Math.PI * 0.5),
+          };
+        }
+      }
+    } else if (onlineElapsed < windEndTime) {
+      const gustT = clamp01(
+        (onlineElapsed - windStartTime) /
+          SNOWMAN_WIND_CYCLE.windBlowDurationSec
+      );
+      windGustState = {
+        strength: Math.sin(gustT * Math.PI),
+        dirX: WIND_DIR_X,
+        dirZ: WIND_DIR_Z,
+      };
+      activeLabel = 'Gió đang thổi bay người tuyết...';
+
+      for (let i = 0; i < snowmen.length; i++) {
+        updateSnowmanWindBlow(
+          snowmen[i],
+          gustT,
+          elapsed,
+          safeDt,
+          staggerOffsets[i] ?? 0
+        );
+      }
+    } else {
+      windGustState = {
+        strength: 0,
+        dirX: WIND_DIR_X,
+        dirZ: WIND_DIR_Z,
+      };
+      for (let i = 0; i < snowmen.length; i++) {
+        updatePuffParticles(snowmen[i], safeDt);
       }
     }
 
@@ -1303,13 +1704,17 @@ export function createSnowmanBuilder(
       totalCount: snowmen.length,
       activeSnowmanIndex: activeIdx,
       activeProgress: activeProg,
-      activeStageLabel: activeIdx !== -1 ? getStageLabel(activeProg) : '',
+      activeStageLabel: activeLabel,
       isOnline: isOnline && isTabVisible,
     };
   }
 
   function getActiveBuildTarget(): ActiveSnowTarget | null {
     return activeTarget;
+  }
+
+  function getWindGust(): WindGustState {
+    return windGustState;
   }
 
   function getStatus(): SnowmanProgressStatus {
@@ -1359,6 +1764,7 @@ export function createSnowmanBuilder(
   return {
     update,
     getActiveBuildTarget,
+    getWindGust,
     getStatus,
     dispose,
   };

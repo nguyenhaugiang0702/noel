@@ -4,6 +4,7 @@ import {
   type SnowmanProgressStatus,
   createSnowmanBuilder,
 } from './snowmanBuilder';
+import { createChristmasBenches } from './parkBenchBuilder';
 
 export interface ChristmasSceneHandle {
   scene: THREE.Scene;
@@ -438,6 +439,18 @@ export function createChristmasScene(
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   scene.add(ground);
+  ground.updateMatrixWorld(true);
+
+  const groundRaycaster = new THREE.Raycaster();
+  const rayOrigin = new THREE.Vector3();
+  const rayDown = new THREE.Vector3(0, -1, 0);
+
+  function getSurfaceHeight(x: number, z: number): number {
+    rayOrigin.set(x, 12, z);
+    groundRaycaster.set(rayOrigin, rayDown);
+    const hits = groundRaycaster.intersectObject(ground, false);
+    return hits.length > 0 ? hits[0].point.y : getGroundHeight(x, z);
+  }
 
   const treeGroup = new THREE.Group();
   scene.add(treeGroup);
@@ -672,6 +685,7 @@ export function createChristmasScene(
   scene.add(snowSystem);
 
   const snowmanBuilder = createSnowmanBuilder(scene, getGroundHeight, snowTex);
+  const parkBenches = createChristmasBenches(scene, getSurfaceHeight);
 
   function updateEnvironment(elapsed: number, dt: number): void {
     for (let i = 0; i < fairyLights.length; i++) {
@@ -684,8 +698,10 @@ export function createChristmasScene(
     const starScale = 3.1 + Math.sin(elapsed * 2.4) * 0.35;
     treeStar.halo.scale.set(starScale, starScale, 1);
 
+    parkBenches.update(elapsed);
     snowmanBuilder.update(elapsed, dt);
     const snowTarget = snowmanBuilder.getActiveBuildTarget();
+    const windGust = snowmanBuilder.getWindGust();
 
     const pos = snowGeo.attributes.position.array as Float32Array;
     for (let i = 0; i < snowCount; i++) {
@@ -720,6 +736,17 @@ export function createChristmasScene(
       } else {
         pos[idx + 1] -= snowSpeeds[i] * dt;
         pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
+      }
+
+      if (windGust.strength > 0.01) {
+        pos[idx] += windGust.dirX * windGust.strength * 9.5 * dt;
+        pos[idx + 2] += windGust.dirZ * windGust.strength * 9.5 * dt;
+        pos[idx] += Math.sin(elapsed * 5.2 + i) * windGust.strength * 1.4 * dt;
+
+        if (pos[idx] > 16) pos[idx] -= 32;
+        else if (pos[idx] < -16) pos[idx] += 32;
+        if (pos[idx + 2] > 16) pos[idx + 2] -= 32;
+        else if (pos[idx + 2] < -16) pos[idx + 2] += 32;
       }
 
       if (pos[idx + 1] < 0) {
@@ -772,6 +799,7 @@ export function createChristmasScene(
     getSnowmanStatus: snowmanBuilder.getStatus,
     dispose: () => {
       window.removeEventListener('resize', handleResize);
+      parkBenches.dispose();
       snowmanBuilder.dispose();
       controls.dispose();
       renderer.dispose();
