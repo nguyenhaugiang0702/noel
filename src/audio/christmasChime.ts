@@ -1,5 +1,6 @@
 export interface ChristmasChime {
   isEnabled: () => boolean;
+  setEnabled: (next: boolean, withFeedback?: boolean) => boolean;
   toggle: () => boolean;
   playFist: () => void;
   playOpenFive: () => void;
@@ -7,6 +8,7 @@ export interface ChristmasChime {
   playPinchClose: () => void;
   playWishLaunch: () => void;
   playWishOpen: () => void;
+  dispose: () => void;
 }
 
 /**
@@ -55,17 +57,22 @@ export function createChristmasChime(): ChristmasChime {
     osc.stop(now + duration + 0.02);
   }
 
-  return {
-    isEnabled: () => enabled,
-    toggle: () => {
-      enabled = !enabled;
-      if (enabled) {
-        ensureContext();
+  function setEnabled(next: boolean, withFeedback = false): boolean {
+    enabled = next;
+    if (enabled) {
+      ensureContext();
+      if (withFeedback) {
         playNote(659.25, 0, 0.25);
         playNote(783.99, 0.09, 0.3);
       }
-      return enabled;
-    },
+    }
+    return enabled;
+  }
+
+  return {
+    isEnabled: () => enabled,
+    setEnabled,
+    toggle: () => setEnabled(!enabled, true),
     playFist: () => {
       playNote(392.0, 0, 0.28);
       playNote(329.63, 0.07, 0.35);
@@ -98,6 +105,13 @@ export function createChristmasChime(): ChristmasChime {
       playNote(987.77, 0.06, 0.48, 0.055);
       playNote(1174.66, 0.12, 0.52, 0.055);
       playNote(1567.98, 0.2, 0.72, 0.045);
+    },
+    dispose: () => {
+      enabled = false;
+      if (ctx) {
+        ctx.close().catch(() => {});
+        ctx = null;
+      }
     },
   };
 }

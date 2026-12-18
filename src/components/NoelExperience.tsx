@@ -17,6 +17,10 @@ import {
   createChristmasChime,
 } from '../audio/christmasChime';
 import {
+  type BackgroundMusicController,
+  createBackgroundMusic,
+} from '../audio/backgroundMusic';
+import {
   type CoupleRoomSummary,
   type RoomApiResponse,
   SAMPLE_PUBLIC_WISHES,
@@ -60,6 +64,9 @@ export default function NoelExperience({
   const photoMgrRef = useRef<PhotoFrameManager | null>(null);
   const wishMgrRef = useRef<WishLanternManager | null>(null);
   const chimeRef = useRef<ChristmasChime | null>(null);
+  const bgmRef = useRef<BackgroundMusicController | null>(null);
+  const userMutedRef = useRef(false);
+  const soundBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [soundOn, setSoundOn] = useState(false);
 
@@ -178,10 +185,74 @@ export default function NoelExperience({
       christmas.camera
     );
     const chime = createChristmasChime();
+    const bgm = createBackgroundMusic();
 
     photoMgrRef.current = photoManager;
     wishMgrRef.current = wishManager;
     chimeRef.current = chime;
+    bgmRef.current = bgm;
+
+    let disposed = false;
+    let pausedByVisibility = false;
+    let unlockListenersAttached = false;
+
+    function removeUnlockListeners(): void {
+      if (!unlockListenersAttached) return;
+      unlockListenersAttached = false;
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    }
+
+    async function handleFirstInteraction(e: Event): Promise<void> {
+      if (e.target instanceof Node && soundBtnRef.current?.contains(e.target)) {
+        return;
+      }
+      removeUnlockListeners();
+      if (disposed || userMutedRef.current || bgm.isPlaying()) return;
+      const started = await bgm.play();
+      if (!disposed && !userMutedRef.current && started) {
+        chime.setEnabled(true, false);
+        setSoundOn(true);
+      }
+    }
+
+    function handleVisibilityChange(): void {
+      if (disposed) return;
+      if (document.hidden) {
+        if (bgm.isPlaying()) {
+          pausedByVisibility = true;
+          bgm.pause();
+        }
+        return;
+      }
+      if (pausedByVisibility) {
+        pausedByVisibility = false;
+        if (!userMutedRef.current) {
+          void bgm.play().then((started) => {
+            if (!disposed && !userMutedRef.current) {
+              chime.setEnabled(started, false);
+              setSoundOn(started);
+            }
+          });
+        }
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (!userMutedRef.current) {
+      void bgm.play().then((started) => {
+        if (disposed || userMutedRef.current) return;
+        if (started) {
+          chime.setEnabled(true, false);
+          setSoundOn(true);
+        } else if (!unlockListenersAttached) {
+          unlockListenersAttached = true;
+          window.addEventListener('pointerdown', handleFirstInteraction, true);
+          window.addEventListener('keydown', handleFirstInteraction, true);
+        }
+      });
+    }
 
     const clock = new THREE.Clock();
     let rafId = 0;
@@ -292,15 +363,22 @@ export default function NoelExperience({
     animate();
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
+      removeUnlockListeners();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       domEl.removeEventListener('pointerdown', handlePointerDown);
       domEl.removeEventListener('pointerup', handlePointerUp);
       domEl.removeEventListener('pointermove', handlePointerMove);
+      bgm.dispose();
+      chime.dispose();
       wishManager.dispose();
       christmas.dispose();
       photoMgrRef.current = null;
       wishMgrRef.current = null;
       chimeRef.current = null;
+      bgmRef.current = null;
+      setSoundOn(false);
     };
   }, [roomSlug, loadRoomData, loadPublicWishes]);
 
@@ -309,9 +387,23 @@ export default function NoelExperience({
     await photoMgrRef.current.loadUserPhotos(files);
   }
 
-  function handleSoundToggle(): void {
-    if (!chimeRef.current) return;
-    setSoundOn(chimeRef.current.toggle());
+  async function handleSoundToggle(): Promise<void> {
+    const chime = chimeRef.current;
+    const bgm = bgmRef.current;
+    if (!chime || !bgm) return;
+
+    if (soundOn) {
+      userMutedRef.current = true;
+      bgm.pause();
+      chime.setEnabled(false);
+      setSoundOn(false);
+      return;
+    }
+
+    userMutedRef.current = false;
+    await bgm.play();
+    chime.setEnabled(true, true);
+    setSoundOn(true);
   }
 
   function handleWishCreated(wish: WishItem, isLocalPreview?: boolean): void {
@@ -431,11 +523,19 @@ export default function NoelExperience({
           )}
 
           <button
+            ref={soundBtnRef}
             className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
             type="button"
+            aria-pressed={soundOn}
+            title={
+              soundOn
+                ? 'Tắt nhạc nền và âm thanh chuông Noel'
+                : 'Bật nhạc nền và âm thanh chuông Noel'
+            }
             onClick={handleSoundToggle}
           >
-            <span>🔔</span> {soundOn ? 'Chuông: Bật' : 'Chuông: Tắt'}
+            <span>{soundOn ? '🎵' : '🔇'}</span>{' '}
+            {soundOn ? 'Nhạc: Bật' : 'Nhạc: Tắt'}
           </button>
         </div>
       </header>
