@@ -12,6 +12,8 @@ import {
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import QRCode from 'qrcode';
+import DatePicker, { registerLocale } from 'react-datepicker';
+import { vi } from 'date-fns/locale/vi';
 import {
   type CoupleRoomSummary,
   STAR_COLOR_LIST,
@@ -43,6 +45,208 @@ function formatVietnameseDate(iso: string): string {
 function buildShareUrl(path: string): string {
   if (typeof window === 'undefined') return path;
   return `${window.location.origin}${path}`;
+}
+
+registerLocale('vi', vi);
+
+function getDefaultUnlockDate(): Date {
+  const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  d.setSeconds(0, 0);
+  return d;
+}
+
+function formatDateTimeDisplay(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+interface UnlockDateTimeModalProps {
+  initialValue: Date | null;
+  onConfirm: (date: Date) => void;
+  onClear: () => void;
+  onClose: () => void;
+}
+
+function UnlockDateTimeModal({
+  initialValue,
+  onConfirm,
+  onClear,
+  onClose,
+}: UnlockDateTimeModalProps) {
+  const [draft, setDraft] = useState<Date>(() =>
+    initialValue ? new Date(initialValue) : getDefaultUnlockDate()
+  );
+
+  const minDate = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return today;
+  }, []);
+
+  const now = new Date();
+  const isToday = isSameCalendarDay(draft, now);
+  const currentHour = now.getHours();
+  const currentMinute = now.getMinutes();
+
+  function handleDaySelect(picked: Date | null): void {
+    if (!picked) return;
+    const next = new Date(picked);
+    next.setHours(draft.getHours(), draft.getMinutes(), 0, 0);
+    if (next.getTime() <= Date.now()) {
+      const safe = getDefaultUnlockDate();
+      if (isSameCalendarDay(next, safe)) {
+        next.setHours(safe.getHours(), safe.getMinutes(), 0, 0);
+      } else {
+        const soon = new Date(Date.now() + 5 * 60 * 1000);
+        if (isSameCalendarDay(next, soon)) {
+          next.setHours(soon.getHours(), soon.getMinutes(), 0, 0);
+        } else {
+          next.setHours(23, 59, 0, 0);
+        }
+      }
+    }
+    setDraft(next);
+  }
+
+  function handleHourChange(hour: number): void {
+    const next = new Date(draft);
+    next.setHours(hour);
+    if (isSameCalendarDay(next, now) && hour === now.getHours() && next.getMinutes() <= now.getMinutes()) {
+      next.setMinutes(Math.min(59, now.getMinutes() + 1));
+    }
+    setDraft(next);
+  }
+
+  function handleMinuteChange(minute: number): void {
+    const next = new Date(draft);
+    next.setMinutes(minute, 0, 0);
+    setDraft(next);
+  }
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="photo-lightbox-backdrop noel-calendar-modal-backdrop"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        className="noel-calendar-modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chọn ngày giờ hẹn mở quà"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="photo-lightbox-top">
+          <span className="photo-lightbox-title">⏳ Chọn ngày &amp; giờ mở quà</span>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Đóng lịch"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="noel-calendar-preview">
+          <span>📅</span>
+          <strong>{formatDateTimeDisplay(draft)}</strong>
+        </div>
+
+        <div className="noel-calendar-inline-wrap">
+          <DatePicker
+            inline
+            locale="vi"
+            selected={draft}
+            onChange={handleDaySelect}
+            minDate={minDate}
+            disabledKeyboardNavigation
+            calendarClassName="noel-datepicker-calendar"
+          />
+        </div>
+
+        <div className="noel-time-picker-row">
+          <span className="noel-time-label">🕒 Giờ mở:</span>
+          <div className="noel-time-selects">
+            <select
+              className="noel-time-select"
+              aria-label="Chọn giờ"
+              value={draft.getHours()}
+              onChange={(e) => handleHourChange(Number(e.target.value))}
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option
+                  key={h}
+                  value={h}
+                  disabled={isToday && h < currentHour}
+                >
+                  {String(h).padStart(2, '0')} giờ
+                </option>
+              ))}
+            </select>
+            <span className="noel-time-colon">:</span>
+            <select
+              className="noel-time-select"
+              aria-label="Chọn phút"
+              value={draft.getMinutes()}
+              onChange={(e) => handleMinuteChange(Number(e.target.value))}
+            >
+              {Array.from({ length: 60 }, (_, m) => (
+                <option
+                  key={m}
+                  value={m}
+                  disabled={
+                    isToday &&
+                    draft.getHours() === currentHour &&
+                    m <= currentMinute
+                  }
+                >
+                  {String(m).padStart(2, '0')} phút
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn glass btn-sm"
+            onClick={() => setDraft(getDefaultUnlockDate())}
+          >
+            +2h
+          </button>
+        </div>
+
+        <div className="photo-lightbox-footer">
+          <button
+            type="button"
+            className="btn glass btn-sm"
+            onClick={onClear}
+          >
+            ✕ Bỏ hẹn giờ
+          </button>
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            onClick={() => onConfirm(draft)}
+          >
+            ✓ Xác nhận
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 /* ============================================================================
@@ -452,7 +656,8 @@ export function CoupleCreatorModal({
   const [starColor, setStarColor] = useState<StarColor>('rose');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [passcode, setPasscode] = useState('');
-  const [unlockAt, setUnlockAt] = useState('');
+  const [unlockAt, setUnlockAt] = useState<Date | null>(null);
+  const [showUnlockPicker, setShowUnlockPicker] = useState(false);
   const [photos, setPhotos] = useState<CompressedPhotoResult[]>([]);
   const photosRef = useRef<CompressedPhotoResult[]>([]);
   const [compressing, setCompressing] = useState(false);
@@ -539,6 +744,16 @@ export function CoupleCreatorModal({
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   }
 
+  function handleToggleAdvanced(): void {
+    setShowAdvanced((prev) => {
+      const next = !prev;
+      if (next && !unlockAt) {
+        setUnlockAt(getDefaultUnlockDate());
+      }
+      return next;
+    });
+  }
+
   async function handleCreate(e: FormEvent): Promise<void> {
     e.preventDefault();
     setError('');
@@ -565,11 +780,8 @@ export function CoupleCreatorModal({
       formData.append('message', message.trim());
       formData.append('starColor', starColor);
       if (passcode.trim()) formData.append('passcode', passcode.trim());
-      if (unlockAt) {
-        const dt = new Date(unlockAt);
-        if (!Number.isNaN(dt.getTime())) {
-          formData.append('unlockAt', dt.toISOString());
-        }
+      if (unlockAt && !Number.isNaN(unlockAt.getTime())) {
+        formData.append('unlockAt', unlockAt.toISOString());
       }
 
       if (photos.length) {
@@ -814,7 +1026,7 @@ export function CoupleCreatorModal({
               <button
                 type="button"
                 className="link-toggle"
-                onClick={() => setShowAdvanced((v) => !v)}
+                onClick={handleToggleAdvanced}
               >
                 {showAdvanced ? '▾' : '▸'} Tuỳ chọn lãng mạn: Mật mã kỷ niệm &amp;
                 Hẹn giờ mở quà
@@ -834,15 +1046,54 @@ export function CoupleCreatorModal({
                   />
                 </label>
 
-                <label className="field">
-                  <span>⏳ Hẹn giờ mở (tuỳ chọn)</span>
-                  <input
-                    type="datetime-local"
-                    value={unlockAt}
-                    onChange={(e) => setUnlockAt(e.target.value)}
-                  />
-                </label>
+                <div className="field">
+                  <span className="field-label">⏳ Hẹn giờ mở (tuỳ chọn)</span>
+                  <div className="noel-datetime-trigger-row">
+                    <button
+                      type="button"
+                      className="noel-datetime-trigger"
+                      onClick={() => setShowUnlockPicker(true)}
+                    >
+                      <span>📅</span>
+                      <span
+                        className={
+                          unlockAt ? 'noel-datetime-value' : 'noel-datetime-placeholder'
+                        }
+                      >
+                        {unlockAt
+                          ? formatDateTimeDisplay(unlockAt)
+                          : 'Chọn ngày & giờ mở...'}
+                      </span>
+                    </button>
+                    {unlockAt && (
+                      <button
+                        type="button"
+                        className="noel-datetime-clear"
+                        title="Xoá hẹn giờ mở"
+                        aria-label="Xoá hẹn giờ mở"
+                        onClick={() => setUnlockAt(null)}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
+            )}
+
+            {showUnlockPicker && (
+              <UnlockDateTimeModal
+                initialValue={unlockAt}
+                onConfirm={(picked) => {
+                  setUnlockAt(picked);
+                  setShowUnlockPicker(false);
+                }}
+                onClear={() => {
+                  setUnlockAt(null);
+                  setShowUnlockPicker(false);
+                }}
+                onClose={() => setShowUnlockPicker(false)}
+              />
             )}
 
             {error && <p className="form-error">{error}</p>}
