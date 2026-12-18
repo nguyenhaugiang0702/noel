@@ -4,7 +4,10 @@ import {
   type CSSProperties,
   type ChangeEvent,
   type FormEvent,
+  type TextareaHTMLAttributes,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +29,7 @@ import {
   type CompressedPhotoResult,
   compressImageFile,
 } from '../lib/imageCompress';
+import VintageLetterPaper from './VintageLetterReader';
 
 function formatVietnameseDate(iso: string): string {
   try {
@@ -46,6 +50,53 @@ function formatVietnameseDate(iso: string): string {
 function buildShareUrl(path: string): string {
   if (typeof window === 'undefined') return path;
   return `${window.location.origin}${path}`;
+}
+
+interface AutoGrowTextareaProps
+  extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  value: string;
+}
+
+/**
+ * Textarea that automatically grows and shrinks to fit typed or pasted lines
+ * without resetting the enclosing modal's scroll position.
+ */
+function AutoGrowTextarea({
+  value,
+  className = '',
+  ...props
+}: AutoGrowTextareaProps) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const syncHeight = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const scrollParent = el.closest('.modal-card');
+    const prevScrollTop = scrollParent ? scrollParent.scrollTop : 0;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+    if (scrollParent) {
+      scrollParent.scrollTop = prevScrollTop;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    syncHeight();
+  }, [value, syncHeight]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [syncHeight]);
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={value}
+      className={`auto-grow-textarea ${className}`.trim()}
+      {...props}
+    />
+  );
 }
 
 registerLocale('vi', vi);
@@ -590,8 +641,8 @@ export function WishComposerModal({
                 : WISH_TEXT_LIMITS.publicMessageMax}
               )
             </span>
-            <textarea
-              rows={mode === 'couple' ? 5 : 4}
+            <AutoGrowTextarea
+              rows={mode === 'couple' ? 4 : 3}
               maxLength={
                 mode === 'couple'
                   ? WISH_TEXT_LIMITS.coupleMessageMax
@@ -990,8 +1041,8 @@ export function CoupleCreatorModal({
                 Điều ước / Lời nhắn đầu tiên * ({message.length}/
                 {WISH_TEXT_LIMITS.coupleMessageMax})
               </span>
-              <textarea
-                rows={4}
+              <AutoGrowTextarea
+                rows={3}
                 maxLength={WISH_TEXT_LIMITS.coupleMessageMax}
                 placeholder="Gửi lời chúc ngọt ngào nhất tới người ấy..."
                 value={message}
@@ -1435,23 +1486,19 @@ export function WishReaderModal({
 
       <div
         key={wish.id}
-        className="modal-card wish-reader-card glass"
+        className="vintage-letter-shell"
         style={
           {
             '--wish-color': colorSpec.hex,
             '--wish-glow': colorSpec.glowHex,
-            borderColor: `${colorSpec.hex}99`,
-            boxShadow: `0 22px 60px rgba(0, 0, 0, 0.62), 0 0 46px ${colorSpec.glowHex}44, inset 0 0 28px ${colorSpec.glowHex}18`,
           } as CSSProperties
         }
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="wish-card-sheen" aria-hidden="true" />
-
-        <div className="wish-reader-top">
-          <div className="wish-star-pill" style={{ borderColor: `${colorSpec.hex}aa` }}>
+        <div className="vintage-letter-topbar">
+          <div className="wish-star-pill glass" style={{ borderColor: `${colorSpec.hex}aa` }}>
             <span
               className="color-dot"
               style={{
@@ -1460,12 +1507,12 @@ export function WishReaderModal({
               }}
             />
             <span>
-              Ngôi sao #{index + 1}/{wishes.length}
+              Bức thư #{index + 1}/{wishes.length}
             </span>
           </div>
           <button
             type="button"
-            className="modal-close"
+            className="modal-close vintage-close-btn"
             aria-label="Đóng"
             onClick={onClose}
           >
@@ -1473,45 +1520,24 @@ export function WishReaderModal({
           </button>
         </div>
 
-        <div className="wish-crest-wrap">
-          <div className="wish-crest-ring" />
-          <div className="wish-crest-ring wish-crest-ring-outer" />
-          <div className="wish-crest-core">✦</div>
-        </div>
+        <VintageLetterPaper
+          wishId={wish.id}
+          authorName={wish.authorName}
+          recipientName={wish.recipientName}
+          message={wish.message}
+          dateLabel={wish.createdAt ? formatVietnameseDate(wish.createdAt) : ''}
+          accentColor={colorSpec.hex}
+          accentGlow={colorSpec.glowHex}
+        />
 
-        <div className="wish-reader-header wish-reveal-1">
-          <strong style={{ color: colorSpec.hex }}>
-            {wish.recipientName
-              ? `${wish.authorName} 💌 ${wish.recipientName}`
-              : `✨ ${wish.authorName}`}
-          </strong>
-          {wish.createdAt && (
-            <span className="wish-date">
-              {formatVietnameseDate(wish.createdAt)}
-            </span>
-          )}
-        </div>
-
-        <div className="wish-divider" aria-hidden="true" />
-
-        <div className="wish-message-frame wish-reveal-2">
-          <span className="wish-corner-glint wish-glint-tl" aria-hidden="true">
-            ✦
-          </span>
-          <span className="wish-corner-glint wish-glint-br" aria-hidden="true">
-            ✦
-          </span>
-          <p className="wish-message-body">“{wish.message}”</p>
-        </div>
-
-        <div className="wish-reader-footer wish-reveal-3">
+        <div className="wish-reader-footer vintage-letter-footer wish-reveal-3">
           {wishes.length > 1 ? (
             <div className="wish-nav-group">
               <button type="button" className="btn glass btn-sm" onClick={goPrev}>
-                ‹ Trước
+                ‹ Thư trước
               </button>
               <button type="button" className="btn glass btn-sm" onClick={goNext}>
-                Sau ›
+                Thư sau ›
               </button>
             </div>
           ) : (
@@ -1538,7 +1564,7 @@ export function WishReaderModal({
                 onOpenReply();
               }}
             >
-              {isCoupleRoom ? '💌 Thả lời chúc hồi đáp' : '✨ Thả điều ước của bạn'}
+              {isCoupleRoom ? '💌 Viết thư hồi đáp' : '🪶 Viết điều ước của bạn'}
             </button>
           </div>
         </div>
