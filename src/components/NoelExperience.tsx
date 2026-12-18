@@ -38,9 +38,14 @@ import {
   WishComposerModal,
   WishReaderModal,
 } from './WishModals';
+import {
+  AUDIO_CONFIG,
+  SCENE_CAMERA_CONFIG,
+  WISH_TEXT_LIMITS,
+} from '../config/constants';
 import CursorSnowEffect from './CursorSnowEffect';
 
-const IDLE_SPIN_SPEED = 0.14;
+const IDLE_SPIN_SPEED = SCENE_CAMERA_CONFIG.treeIdleSpinSpeed;
 
 interface LockedRoomMeta {
   slug: string;
@@ -405,7 +410,7 @@ export default function NoelExperience({
       overlayTimerRef.current = null;
       setShowSoundOverlay(false);
       setOverlayClosing(false);
-    }, 360);
+    }, AUDIO_CONFIG.overlayFadeOutMs);
   }
 
   async function handleSoundToggle(): Promise<void> {
@@ -444,7 +449,7 @@ export default function NoelExperience({
       const cleaned = isLocalPreview
         ? prev
         : prev.filter((w) => !w.id.startsWith('sample-'));
-      return [wish, ...cleaned].slice(0, 36);
+      return [wish, ...cleaned].slice(0, WISH_TEXT_LIMITS.maxPublicWishesInScene);
     });
     wishMgrRef.current?.launchWish(wish);
     chimeRef.current?.playWishLaunch();

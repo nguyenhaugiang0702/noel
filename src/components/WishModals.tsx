@@ -26,6 +26,11 @@ import {
   type WishItem,
 } from '../lib/wishTypes';
 import {
+  ADMIN_UI_CONFIG,
+  COUPLE_ROOM_CONFIG,
+  PHOTO_FRAME_CONFIG,
+} from '../config/constants';
+import {
   type CompressedPhotoResult,
   compressImageFile,
 } from '../lib/imageCompress';
@@ -140,7 +145,9 @@ function AutoGrowTextarea({
 registerLocale('vi', vi);
 
 function getDefaultUnlockDate(): Date {
-  const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  const d = new Date(
+    Date.now() + COUPLE_ROOM_CONFIG.defaultUnlockOffsetHours * 60 * 60 * 1000
+  );
   d.setSeconds(0, 0);
   return d;
 }
@@ -339,7 +346,7 @@ function UnlockDateTimeModal({
 /* ============================================================================
  * Shared 5x2 Photo Upload Grid (max 10 photos) + Full-Size Lightbox Preview
  * ========================================================================== */
-const MAX_UPLOAD_PHOTOS = 10;
+const MAX_UPLOAD_PHOTOS = PHOTO_FRAME_CONFIG.maxUploadPhotos;
 
 interface PhotoUploadGridProps {
   photos: CompressedPhotoResult[];
@@ -2090,7 +2097,7 @@ export function TreePhotoUploadModal({
 /* ============================================================================
  * 7. Admin Wishes Management Modal (Only accessible on /ad/giang)
  * ========================================================================== */
-const ADMIN_COLLAPSE_MAX_LINES = 5;
+const ADMIN_COLLAPSE_MAX_LINES = ADMIN_UI_CONFIG.collapseMaxLines;
 
 function AdminCollapsibleWishText({ text }: { text: string }) {
   const textRef = useRef<HTMLParagraphElement | null>(null);
@@ -2132,6 +2139,11 @@ function AdminCollapsibleWishText({ text }: { text: string }) {
       <p
         ref={textRef}
         className={`admin-wish-text ${!expanded ? 'is-clamped' : ''}`}
+        style={
+          {
+            '--admin-clamp-lines': ADMIN_COLLAPSE_MAX_LINES,
+          } as CSSProperties
+        }
       >
         {text}
       </p>

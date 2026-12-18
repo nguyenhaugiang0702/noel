@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
+import { COUPLE_ROOM_CONFIG, RATE_LIMIT_DEFAULTS } from '../config/constants';
 
 const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
@@ -19,29 +20,40 @@ export const RATE_LIMIT_CONFIG = {
   /** Tạo link cặp đôi (POST /api/rooms): mặc định 5 lượt / 1 giờ */
   createRoom: {
     get maxRequests(): number {
-      return parsePositiveIntEnv(process.env.RATE_LIMIT_CREATE_ROOM_MAX, 5);
+      return parsePositiveIntEnv(
+        process.env.RATE_LIMIT_CREATE_ROOM_MAX,
+        RATE_LIMIT_DEFAULTS.createRoomMax
+      );
     },
-    windowMs: 60 * 60 * 1000,
+    windowMs: RATE_LIMIT_DEFAULTS.createRoomWindowMs,
   },
   /** Thả điều ước công khai (POST /api/public-wishes): mặc định 5 lượt / 1 giờ */
   publicWish: {
     get maxRequests(): number {
-      return parsePositiveIntEnv(process.env.RATE_LIMIT_PUBLIC_WISH_MAX, 5);
+      return parsePositiveIntEnv(
+        process.env.RATE_LIMIT_PUBLIC_WISH_MAX,
+        RATE_LIMIT_DEFAULTS.publicWishMax
+      );
     },
-    windowMs: 60 * 60 * 1000,
+    windowMs: RATE_LIMIT_DEFAULTS.publicWishWindowMs,
   },
   /** Thử nhập mật mã phòng đôi (POST /api/rooms/[slug]/unlock): mặc định 12 lượt / 15 phút */
   roomUnlock: {
     get maxRequests(): number {
-      return parsePositiveIntEnv(process.env.RATE_LIMIT_ROOM_UNLOCK_MAX, 12);
+      return parsePositiveIntEnv(
+        process.env.RATE_LIMIT_ROOM_UNLOCK_MAX,
+        RATE_LIMIT_DEFAULTS.roomUnlockMax
+      );
     },
-    windowMs: 15 * 60 * 1000,
+    windowMs: RATE_LIMIT_DEFAULTS.roomUnlockWindowMs,
   },
 } as const;
 
 export const CLIENT_ID_COOKIE_NAME = 'noel_cid';
 
-export function generateRoomSlug(length = 9): string {
+export function generateRoomSlug(
+  length: number = COUPLE_ROOM_CONFIG.slugLength
+): string {
   const bytes = crypto.randomBytes(length);
   let out = '';
   for (let i = 0; i < length; i++) {

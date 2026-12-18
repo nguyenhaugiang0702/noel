@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PHOTO_FRAME_CONFIG } from '../config/constants';
 
 export type BaseMode = 'NORMAL' | 'GALLERY';
 
@@ -499,7 +500,7 @@ export function createPhotoFrameManager(
   async function loadUserPhotos(fileList: FileList | File[]): Promise<number> {
     const validFiles = Array.from(fileList)
       .filter((f) => f.type.startsWith('image/'))
-      .slice(0, 10);
+      .slice(0, PHOTO_FRAME_CONFIG.maxUploadPhotos);
     if (!validFiles.length) return 0;
 
     const loaded = await Promise.all(
@@ -511,7 +512,7 @@ export function createPhotoFrameManager(
             img.onload = () => {
               const natW = img.naturalWidth || img.width || 512;
               const natH = img.naturalHeight || img.height || 640;
-              const maxDim = 1024;
+              const maxDim = PHOTO_FRAME_CONFIG.textureMaxDim;
               const downScale = Math.min(1, maxDim / Math.max(natW, natH));
               const canvasW = Math.max(1, Math.round(natW * downScale));
               const canvasH = Math.max(1, Math.round(natH * downScale));
@@ -577,7 +578,7 @@ export function createPhotoFrameManager(
     if (!photos.length) return 0;
 
     const loaded = await Promise.all(
-      photos.slice(0, 10).map(
+      photos.slice(0, PHOTO_FRAME_CONFIG.maxUploadPhotos).map(
         (photo, idx) =>
           new Promise<FrameItemInput | null>((resolve) => {
             const img = new Image();
@@ -585,7 +586,7 @@ export function createPhotoFrameManager(
             img.onload = () => {
               const natW = img.naturalWidth || img.width || 512;
               const natH = img.naturalHeight || img.height || 640;
-              const maxDim = 1024;
+              const maxDim = PHOTO_FRAME_CONFIG.textureMaxDim;
               const downScale = Math.min(1, maxDim / Math.max(natW, natH));
               const canvasW = Math.max(1, Math.round(natW * downScale));
               const canvasH = Math.max(1, Math.round(natH * downScale));
@@ -715,7 +716,7 @@ export function createPhotoFrameManager(
     const cols = total <= 4 ? total : Math.ceil(total / 2);
     const rows = Math.ceil(total / cols);
 
-    const galleryDist = 6.8;
+    const galleryDist = PHOTO_FRAME_CONFIG.galleryDistance;
     const visibleHeight =
       2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * galleryDist;
     const visibleWidth = visibleHeight * camera.aspect;
@@ -728,7 +729,7 @@ export function createPhotoFrameManager(
       let desiredScale = 1.0;
 
       if (i === zoomedIndex) {
-        const zoomDist = 3.05;
+        const zoomDist = PHOTO_FRAME_CONFIG.zoomDistance;
         const zoomVisibleH =
           2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * zoomDist;
         const zoomVisibleW = zoomVisibleH * camera.aspect;
@@ -740,9 +741,9 @@ export function createPhotoFrameManager(
         lookMatrix.lookAt(camera.position, targetPos, camUp);
         targetQuat.setFromRotationMatrix(lookMatrix);
         desiredScale = Math.min(
-          2.25,
-          (zoomVisibleW * 0.82) / frame.frameW,
-          (zoomVisibleH * 0.64) / frame.frameH
+          PHOTO_FRAME_CONFIG.zoomMaxScale,
+          (zoomVisibleW * PHOTO_FRAME_CONFIG.zoomViewportWidthRatio) / frame.frameW,
+          (zoomVisibleH * PHOTO_FRAME_CONFIG.zoomViewportHeightRatio) / frame.frameH
         );
 
         zoomLight.position

@@ -1,0 +1,211 @@
+/**
+ * ============================================================================
+ * TỔNG HỢP HẰNG SỐ CẤU HÌNH TOÀN DỰ ÁN (NOEL 3D)
+ * ----------------------------------------------------------------------------
+ * Chỉ cần chỉnh sửa thông số tại file này, toàn bộ cảnh 3D, camera/zoom,
+ * nhạc nền, hiệu ứng người tuyết, thư cổ điển, giới hạn chữ & trang Admin
+ * sẽ tự động cập nhật đồng bộ.
+ * (File thuần TypeScript — dùng an toàn cho cả Client và Server.)
+ * ============================================================================
+ */
+
+/* ============================================================================
+ * 1. CAMERA & ZOOM CẢNH 3D (christmasScene.ts, NoelExperience.tsx)
+ * ========================================================================== */
+export const SCENE_CAMERA_CONFIG = {
+  /** Mặt phẳng cắt gần của camera 3D (đơn vị world) */
+  near: 0.1,
+  /** Mặt phẳng cắt xa của camera 3D (đơn vị world) */
+  far: 180,
+
+  /** Hệ số quán tính xoay/zoom mượt của OrbitControls (càng nhỏ càng mượt) */
+  dampingFactor: 0.06,
+  /** Khoảng cách zoom VÀO gần cây thông tối đa (càng nhỏ càng zoom sát) */
+  minDistance: 5.5,
+  /** Góc nhìn chúc xuống tối đa (radian) để camera không chui xuống dưới mặt tuyết */
+  maxPolarAngle: Math.PI * 0.49,
+
+  /** Tốc độ tự xoay nhẹ của cây thông 3D khi không mở xem ảnh (radian/giây) */
+  treeIdleSpinSpeed: 0.14,
+
+  /** Ngưỡng phân biệt màn hình Mobile / Desktop */
+  viewport: {
+    /** Chiều rộng (px) <= giá trị này được coi là mobile */
+    mobileMaxWidthPx: 768,
+    /** Tỷ lệ width/height < giá trị này (màn dọc) được coi là mobile */
+    mobileAspectThreshold: 0.85,
+    /** Tỷ lệ width/height < giá trị này trên thiết bị cảm ứng được coi là mobile */
+    mobileCoarseAspectThreshold: 1.15,
+  },
+
+  /** Thông số camera & zoom khi mới load trên Desktop */
+  desktop: {
+    /** Góc nhìn dọc (Field of View - độ). Nhỏ hơn = zoom sát hơn */
+    fov: 48,
+    /** Vị trí camera ban đầu khi vừa mở trang (z càng lớn -> đứng càng xa / zoom-out hơn) */
+    position: { x: 0, y: 4.1, z: 18 },
+    /** Tọa độ tâm điểm mà camera nhìn vào (tâm cây thông) */
+    target: { x: 0, y: 3.2, z: 0 },
+    /** Khoảng cách zoom RA xa tối đa trên Desktop */
+    maxDistance: 22,
+    /** Độ dày sương mù đêm Noel trên Desktop */
+    fogDensity: 0.028,
+  },
+
+  /** Thông số camera & zoom khi mới load trên Mobile */
+  mobile: {
+    /** Góc nhìn dọc (Field of View - độ) trên điện thoại */
+    fov: 54,
+    /** Vị trí camera ban đầu trên điện thoại (đứng xa để thấy trọn cây thông, 3 người tuyết & sao) */
+    position: { x: 0, y: 5.55, z: 23.85 },
+    /** Tọa độ tâm điểm mà camera nhìn vào trên điện thoại */
+    target: { x: 0, y: 3.05, z: 0 },
+    /** Khoảng cách zoom RA xa tối đa trên Mobile */
+    maxDistance: 24,
+    /** Độ dày sương mù đêm Noel trên Mobile (mỏng hơn để nhìn rõ khi đứng xa) */
+    fogDensity: 0.019,
+  },
+} as const;
+
+/* ============================================================================
+ * 2. KHUNG ẢNH KỶ NIỆM 3D TRÊN CÂY THÔNG (photoFrames.ts, WishModals.tsx, api/rooms)
+ * ========================================================================== */
+export const PHOTO_FRAME_CONFIG = {
+  /** Số ảnh kỷ niệm tối đa được phép tải lên mỗi lần / mỗi phòng cặp đôi */
+  maxUploadPhotos: 10,
+  /** Dung lượng tối đa (bytes) cho mỗi ảnh sau khi nén gửi lên server (2MB) */
+  maxPhotoBytes: 2 * 1024 * 1024,
+  /** Kích thước cạnh dài tối đa (px) khi vẽ ảnh lên texture 3D */
+  textureMaxDim: 1024,
+  /** Khoảng cách từ camera tới khung ảnh khi bấm phóng to xem ảnh */
+  zoomDistance: 3.05,
+  /** Tỷ lệ phóng to tối đa của khung ảnh khi xem gần */
+  zoomMaxScale: 2.25,
+  /** Khung ảnh phóng to chiếm tối đa bao nhiêu % chiều rộng vùng nhìn */
+  zoomViewportWidthRatio: 0.82,
+  /** Khung ảnh phóng to chiếm tối đa bao nhiêu % chiều cao vùng nhìn */
+  zoomViewportHeightRatio: 0.64,
+  /** Khoảng cách dàn ảnh ở chế độ Gallery */
+  galleryDistance: 6.8,
+} as const;
+
+/* ============================================================================
+ * 3. CHU KỲ NGƯỜI TUYẾT & GIÓ THỔI BAY (snowmanBuilder.ts)
+ * ========================================================================== */
+export const SNOWMAN_WIND_CYCLE = {
+  /** Thời gian chờ (giây) sau khi đắp xong cả 3 người tuyết rồi gió mới thổi bay */
+  delayAfterAllBuiltSec: 15,
+  /** Thời lượng (giây) cơn gió mùa đông thổi bay 3 người tuyết */
+  windBlowDurationSec: 4.2,
+  /** Thời gian nghỉ (giây) sau khi gió tan để bắt đầu đắp lại từ đầu */
+  rebuildDelaySec: 4.0,
+} as const;
+
+/* ============================================================================
+ * 4. NHẠC NỀN & LỚP PHỦ KÍCH HOẠT ÂM THANH (backgroundMusic.ts, NoelExperience.tsx)
+ * ========================================================================== */
+export const AUDIO_CONFIG = {
+  /** API tự động quét danh sách file nhạc trong thư mục public/audio/ */
+  tracksEndpoint: '/api/audio-tracks',
+  /** Âm lượng nhạc nền mặc định (từ 0.0 đến 1.0) */
+  defaultVolume: 0.42,
+  /** Thời gian tăng dần âm lượng (ms) khi mới bắt đầu phát nhạc */
+  fadeInDurationMs: 600,
+  /** Thời gian hiệu ứng mờ dần (ms) khi đóng lớp phủ mở màn */
+  overlayFadeOutMs: 360,
+} as const;
+
+/** Nội dung hiển thị trên lớp phủ mỏng yêu cầu người dùng chạm để kích hoạt âm thanh */
+export const SOUND_ENTRY_OVERLAY = {
+  /** Nhãn trang trí phía trên tiêu đề */
+  badge: '✨ Merry Christmas ✨',
+  /** Tiêu đề chính trên lớp phủ */
+  title: 'Chạm vào màn hình để mở không gian Giáng Sinh',
+  /** Dòng mô tả phụ giải thích việc bật nhạc nền */
+  subtitle: 'Âm nhạc Noel sẽ tự động phát để trải nghiệm trọn vẹn hơn',
+  /** Dòng kêu gọi hành động (CTA) */
+  cta: '🎵 Chạm bất kỳ đâu để bắt đầu',
+} as const;
+
+/* ============================================================================
+ * 5. GIỚI HẠN NỘI DUNG ĐIỀU ƯỚC & BẦU TRỜI SAO (wishTypes.ts, WishModals.tsx, API)
+ * ========================================================================== */
+export const WISH_TEXT_LIMITS = {
+  /** Số ký tự tối đa cho tên người gửi / người nhận */
+  nameMax: 40,
+  /** Số ký tự tối đa cho tiêu đề phòng cặp đôi */
+  roomTitleMax: 120,
+  /** Số ký tự tối đa cho lời chúc công khai ở sảnh chung */
+  publicMessageMax: 500,
+  /** Số ký tự tối đa cho bức thư trong phòng cặp đôi */
+  coupleMessageMax: 2000,
+  /** Số ký tự tối thiểu của lời chúc / bức thư */
+  minMessageLength: 3,
+  /** Số lượng ngôi sao điều ước tối đa hiển thị đồng thời trên bầu trời 3D */
+  maxPublicWishesInScene: 36,
+} as const;
+
+/* ============================================================================
+ * 6. CẤU HÌNH PHÒNG CẶP ĐÔI & HẸN GIỜ MỞ QUÀ (WishModals.tsx, api/rooms)
+ * ========================================================================== */
+export const COUPLE_ROOM_CONFIG = {
+  /** Số giờ mặc định cộng thêm vào thời điểm hiện tại khi mở tùy chọn hẹn giờ */
+  defaultUnlockOffsetHours: 2,
+  /** Độ dài tối thiểu của mật mã mở phòng đôi */
+  passcodeMinLength: 4,
+  /** Độ dài tối đa của mật mã mở phòng đôi */
+  passcodeMaxLength: 12,
+  /** Số ký tự ngẫu nhiên của mã slug đường dẫn /c/[slug] */
+  slugLength: 9,
+} as const;
+
+/* ============================================================================
+ * 7. HIỆU ỨNG ĐỌC THƯ CỔ ĐIỂN & BÚT LÔNG NGỖNG (VintageLetterReader.tsx)
+ * ========================================================================== */
+export const VINTAGE_LETTER_CONFIG = {
+  /** Độ trễ ban đầu (ms) trước khi bút lông ngỗng bắt đầu viết chữ đầu tiên */
+  initialDelayMs: 440,
+  /** Tốc độ viết cơ bản (ms/ký tự) cho thư ngắn (<= 160 ký tự) */
+  baseDelayShortMs: 38,
+  /** Tốc độ viết cơ bản (ms/ký tự) cho thư trung bình (> 160 ký tự) */
+  baseDelayMediumMs: 30,
+  /** Tốc độ viết cơ bản (ms/ký tự) cho thư dài (> 400 ký tự) */
+  baseDelayLongMs: 22,
+  /** Tốc độ viết cơ bản (ms/ký tự) cho thư rất dài (> 900 ký tự) */
+  baseDelayVeryLongMs: 15,
+  /** Ngưỡng độ dài thư để hiện 2 ký tự/nhịp cho mượt hơn */
+  fastStepThresholdChars: 1000,
+  /** Cứ mỗi N ký tự sẽ phát ra 1 hạt bụi mực ánh vàng từ đầu ngòi bút */
+  sparkleEveryChars: 6,
+} as const;
+
+/* ============================================================================
+ * 8. CẤU HÌNH TRANG QUẢN TRỊ /ad/giang (WishModals.tsx, api/admin/wishes)
+ * ========================================================================== */
+export const ADMIN_UI_CONFIG = {
+  /** Số dòng tối đa trước khi thu gọn nội dung điều ước và hiện nút "Xem thêm" */
+  collapseMaxLines: 5,
+  /** Số lượng điều ước tối đa tải về mỗi lần mở bảng quản trị */
+  maxFetchWishes: 500,
+} as const;
+
+/* ============================================================================
+ * 9. GIÁ TRỊ MẶC ĐỊNH CHỐNG SPAM / RATE LIMIT (security.ts)
+ *    (Có thể ghi đè trực tiếp bằng biến môi trường trong .env.local)
+ * ========================================================================== */
+export const RATE_LIMIT_DEFAULTS = {
+  /** Số lượt tạo link cặp đôi tối đa trong 1 cửa sổ thời gian (mặc định 5 lượt/giờ) */
+  createRoomMax: 5,
+  /** Cửa sổ thời gian (ms) cho giới hạn tạo link cặp đôi (1 giờ) */
+  createRoomWindowMs: 60 * 60 * 1000,
+
+  /** Số lượt thả điều ước công khai tối đa trong 1 cửa sổ thời gian (mặc định 5 lượt/giờ) */
+  publicWishMax: 5,
+  /** Cửa sổ thời gian (ms) cho giới hạn thả điều ước công khai (1 giờ) */
+  publicWishWindowMs: 60 * 60 * 1000,
+
+  /** Số lần thử nhập mật mã phòng đôi tối đa trong 1 cửa sổ thời gian (mặc định 12 lượt/15 phút) */
+  roomUnlockMax: 12,
+  /** Cửa sổ thời gian (ms) cho giới hạn thử mật mã phòng đôi (15 phút) */
+  roomUnlockWindowMs: 15 * 60 * 1000,
+} as const;

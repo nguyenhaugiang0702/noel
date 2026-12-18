@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { SNOWMAN_WIND_CYCLE } from '../config/constants';
+
+export { SNOWMAN_WIND_CYCLE };
 
 export interface SnowmanProgressStatus {
   builtCount: number;
@@ -105,15 +108,6 @@ interface BuiltSnowmanInstance {
   currentBuildLocalY: number;
   completedAtOnlineTime: number | null;
 }
-
-export const SNOWMAN_WIND_CYCLE = {
-  /** Delay (seconds) after all 3 snowmen finish building before the wind blows them away */
-  delayAfterAllBuiltSec: 15,
-  /** Duration (seconds) of the wind gust blowing the snowmen away */
-  windBlowDurationSec: 4.2,
-  /** Delay (seconds) after the wind clears before rebuilding the snowmen again */
-  rebuildDelaySec: 4.0,
-} as const;
 
 const WIND_DIR_X = 0.97;
 const WIND_DIR_Z = -0.24;

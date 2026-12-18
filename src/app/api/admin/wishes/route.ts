@@ -10,6 +10,7 @@ import {
   cleanupOrphanedCoupleRooms,
   deleteAllCoupleRoomsAndWishes,
 } from '../../../../lib/adminCleanup';
+import { ADMIN_UI_CONFIG } from '../../../../config/constants';
 import type { WishItem } from '../../../../lib/wishTypes';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
       .from('wishes')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(500),
+      .limit(ADMIN_UI_CONFIG.maxFetchWishes),
     supabase
       .from('couple_rooms')
       .select('id', { count: 'exact', head: true }),

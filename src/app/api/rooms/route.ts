@@ -25,6 +25,10 @@ import {
   mapWishRow,
 } from '../../../lib/roomDb';
 import {
+  COUPLE_ROOM_CONFIG,
+  PHOTO_FRAME_CONFIG,
+} from '../../../config/constants';
+import {
   type CouplePhotoItem,
   WISH_TEXT_LIMITS,
   isValidStarColor,
@@ -32,8 +36,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const MAX_PHOTOS_PER_ROOM = 10;
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2MB per compressed photo
+const MAX_PHOTOS_PER_ROOM = PHOTO_FRAME_CONFIG.maxUploadPhotos;
+const MAX_PHOTO_BYTES = PHOTO_FRAME_CONFIG.maxPhotoBytes;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export async function POST(req: NextRequest) {
@@ -195,7 +199,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const slug = generateRoomSlug(9);
+  const slug = generateRoomSlug(COUPLE_ROOM_CONFIG.slugLength);
   const starColor = isValidStarColor(starColorRaw) ? starColorRaw : 'rose';
   const passcodeHash = passcodeRaw ? hashPasscode(passcodeRaw) : null;
 

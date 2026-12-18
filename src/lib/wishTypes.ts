@@ -1,3 +1,7 @@
+import { WISH_TEXT_LIMITS } from '../config/constants';
+
+export { WISH_TEXT_LIMITS };
+
 export type StarColor =
   | 'gold'
   | 'red'
@@ -7,13 +11,6 @@ export type StarColor =
   | 'ice'
   | 'lavender'
   | 'pearl';
-
-export const WISH_TEXT_LIMITS = {
-  nameMax: 40,
-  roomTitleMax: 120,
-  publicMessageMax: 500,
-  coupleMessageMax: 2000,
-} as const;
 
 export interface StarColorSpec {
   id: StarColor;

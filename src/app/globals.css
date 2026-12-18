@@ -1744,8 +1744,8 @@ body.is-cursor-busy * {
 .admin-wish-text.is-clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
+  -webkit-line-clamp: var(--admin-clamp-lines, 5);
+  line-clamp: var(--admin-clamp-lines, 5);
   overflow: hidden;
 }
 

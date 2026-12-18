@@ -1,11 +1,7 @@
-export const AUDIO_TRACKS_ENDPOINT = '/api/audio-tracks';
+import { AUDIO_CONFIG, SOUND_ENTRY_OVERLAY } from '../config/constants';
 
-export const SOUND_ENTRY_OVERLAY = {
-  badge: '✨ Merry Christmas ✨',
-  title: 'Chạm vào màn hình để mở không gian Giáng Sinh',
-  subtitle: 'Âm nhạc Noel sẽ tự động phát để trải nghiệm trọn vẹn hơn',
-  cta: '🎵 Chạm bất kỳ đâu để bắt đầu',
-} as const;
+export const AUDIO_TRACKS_ENDPOINT = AUDIO_CONFIG.tracksEndpoint;
+export { SOUND_ENTRY_OVERLAY };
 
 export interface BackgroundMusicController {
   isPlaying: () => boolean;
@@ -24,7 +20,7 @@ export interface BackgroundMusicController {
  */
 export function createBackgroundMusic(
   initialTracks: readonly string[] = [],
-  targetVolume = 0.42,
+  targetVolume = AUDIO_CONFIG.defaultVolume,
   onTrackChange?: (index: number) => void
 ): BackgroundMusicController {
   let tracks = [...initialTracks];
@@ -57,7 +53,7 @@ export function createBackgroundMusic(
     clearFade();
     const startVolume = Math.min(0.02, clampedTarget);
     audio.volume = startVolume;
-    const durationMs = 600;
+    const durationMs = AUDIO_CONFIG.fadeInDurationMs;
     const stepMs = 40;
     const totalSteps = Math.max(1, Math.round(durationMs / stepMs));
     let step = 0;

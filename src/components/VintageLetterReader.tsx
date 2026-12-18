@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { VINTAGE_LETTER_CONFIG } from '../config/constants';
 
 interface VintageLetterPaperProps {
   wishId: string;
@@ -242,18 +243,29 @@ export default function VintageLetterPaper({
 
     const totalLen = chars.length;
     const baseDelay =
-      totalLen > 900 ? 15 : totalLen > 400 ? 22 : totalLen > 160 ? 30 : 38;
+      totalLen > 900
+        ? VINTAGE_LETTER_CONFIG.baseDelayVeryLongMs
+        : totalLen > 400
+        ? VINTAGE_LETTER_CONFIG.baseDelayLongMs
+        : totalLen > 160
+        ? VINTAGE_LETTER_CONFIG.baseDelayMediumMs
+        : VINTAGE_LETTER_CONFIG.baseDelayShortMs;
 
     const prevChar = visibleCount > 0 ? chars[visibleCount - 1] : '';
-    let delay = visibleCount === 0 ? 440 : baseDelay;
+    let delay: number =
+      visibleCount === 0 ? VINTAGE_LETTER_CONFIG.initialDelayMs : baseDelay;
     if (prevChar === '\n') delay = baseDelay * 5.2;
     else if ('.!?…'.includes(prevChar)) delay = baseDelay * 4.2;
     else if (',;:'.includes(prevChar)) delay = baseDelay * 2.4;
     else if (prevChar === ' ') delay = Math.max(10, baseDelay * 0.65);
 
     const timer = window.setTimeout(() => {
-      // For very long letters (>800 chars), reveal 2 chars per tick for silky pacing
-      const step = totalLen > 1000 && visibleCount > 40 ? 2 : 1;
+      // For very long letters, reveal 2 chars per tick for silky pacing
+      const step =
+        totalLen > VINTAGE_LETTER_CONFIG.fastStepThresholdChars &&
+        visibleCount > 40
+          ? 2
+          : 1;
       setVisibleCount((prev) => Math.min(chars.length, prev + step));
     }, delay);
 
@@ -278,7 +290,13 @@ export default function VintageLetterPaper({
   // Subtle golden ink sparkles drifting off the nib every ~6 characters
   const sparkleIdRef = useRef(0);
   useEffect(() => {
-    if (!isWriting || visibleCount === 0 || visibleCount % 6 !== 0) return;
+    if (
+      !isWriting ||
+      visibleCount === 0 ||
+      visibleCount % VINTAGE_LETTER_CONFIG.sparkleEveryChars !== 0
+    ) {
+      return;
+    }
     const paperEl = paperRef.current;
     const caretEl = caretRef.current;
     if (!paperEl || !caretEl) return;

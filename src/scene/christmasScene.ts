@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { SCENE_CAMERA_CONFIG } from '../config/constants';
 import {
   type SnowmanProgressStatus,
   createSnowmanBuilder,
@@ -317,7 +318,13 @@ function isMobileViewport(width: number, height: number): boolean {
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(pointer: coarse)').matches;
-  return width <= 768 || aspect < 0.85 || (coarsePointer && aspect < 1.15);
+  const { mobileMaxWidthPx, mobileAspectThreshold, mobileCoarseAspectThreshold } =
+    SCENE_CAMERA_CONFIG.viewport;
+  return (
+    width <= mobileMaxWidthPx ||
+    aspect < mobileAspectThreshold ||
+    (coarsePointer && aspect < mobileCoarseAspectThreshold)
+  );
 }
 
 /**
@@ -329,17 +336,20 @@ export function createChristmasScene(
   const initW = Math.max(1, container.clientWidth);
   const initH = Math.max(1, container.clientHeight);
   const mobileInit = isMobileViewport(initW, initH);
+  const initPreset = mobileInit
+    ? SCENE_CAMERA_CONFIG.mobile
+    : SCENE_CAMERA_CONFIG.desktop;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x061024);
-  const fog = new THREE.FogExp2(0x071228, mobileInit ? 0.019 : 0.028);
+  const fog = new THREE.FogExp2(0x071228, initPreset.fogDensity);
   scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(
-    mobileInit ? 54 : 48,
+    initPreset.fov,
     initW / initH,
-    0.1,
-    180
+    SCENE_CAMERA_CONFIG.near,
+    SCENE_CAMERA_CONFIG.far
   );
 
   const renderer = new THREE.WebGLRenderer({
@@ -356,19 +366,21 @@ export function createChristmasScene(
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.06;
-  controls.minDistance = 5.5;
-  controls.maxDistance = mobileInit ? 24 : 22;
-  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.dampingFactor = SCENE_CAMERA_CONFIG.dampingFactor;
+  controls.minDistance = SCENE_CAMERA_CONFIG.minDistance;
+  controls.maxDistance = initPreset.maxDistance;
+  controls.maxPolarAngle = SCENE_CAMERA_CONFIG.maxPolarAngle;
 
-  if (mobileInit) {
-    // Open at maximum zoom-out distance on phones so tree, 3 snowmen & wish stars fit cleanly
-    controls.target.set(0, 3.05, 0);
-    camera.position.set(0, 5.55, 23.85);
-  } else {
-    controls.target.set(0, 3.2, 0);
-    camera.position.set(0, 4.1, 11.8);
-  }
+  controls.target.set(
+    initPreset.target.x,
+    initPreset.target.y,
+    initPreset.target.z
+  );
+  camera.position.set(
+    initPreset.position.x,
+    initPreset.position.y,
+    initPreset.position.z
+  );
   controls.update();
 
   const hemiLight = new THREE.HemisphereLight(0x7ca7ff, 0x1b2738, 0.72);
@@ -766,21 +778,23 @@ export function createChristmasScene(
     if (!w || !h) return;
 
     const nowMobile = isMobileViewport(w, h);
+    const preset = nowMobile
+      ? SCENE_CAMERA_CONFIG.mobile
+      : SCENE_CAMERA_CONFIG.desktop;
     camera.aspect = w / h;
-    camera.fov = nowMobile ? 54 : 48;
+    camera.fov = preset.fov;
     camera.updateProjectionMatrix();
-    controls.maxDistance = nowMobile ? 24 : 22;
-    fog.density = nowMobile ? 0.019 : 0.028;
+    controls.maxDistance = preset.maxDistance;
+    fog.density = preset.fogDensity;
 
     if (nowMobile !== wasMobile) {
       wasMobile = nowMobile;
-      if (nowMobile) {
-        controls.target.set(0, 3.05, 0);
-        camera.position.set(0, 5.55, 23.85);
-      } else {
-        controls.target.set(0, 3.2, 0);
-        camera.position.set(0, 4.1, 11.8);
-      }
+      controls.target.set(preset.target.x, preset.target.y, preset.target.z);
+      camera.position.set(
+        preset.position.x,
+        preset.position.y,
+        preset.position.z
+      );
       controls.update();
     }
 
