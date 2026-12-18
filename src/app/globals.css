@@ -130,6 +130,18 @@ body {
   color: #ffffff;
 }
 
+.btn-danger-outline {
+  background: rgba(230, 57, 70, 0.08);
+  border: 1px solid rgba(255, 130, 140, 0.42);
+  color: #ffc5cb;
+}
+
+.btn-danger-outline:hover {
+  background: rgba(230, 57, 70, 0.24);
+  border-color: rgba(255, 107, 118, 0.8);
+  color: #ffffff;
+}
+
 .btn.active-toggle {
   border-color: #80ed99;
   color: #b7ffca;
@@ -1420,14 +1432,14 @@ body {
 
 /* Admin Wishes Management Modal */
 .admin-modal-card {
-  width: min(680px, 100%);
+  width: min(760px, 100%);
 }
 
 .admin-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .admin-tab {
@@ -1448,6 +1460,105 @@ body {
   color: #ffe8a3;
 }
 
+.admin-bulk-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-bulk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-bulk-danger-group {
+  justify-content: flex-start;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #fff3d6;
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-select-all.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-checkbox-cell {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.admin-checkbox {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #ff6b8b;
+  cursor: pointer;
+}
+
+.admin-checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.admin-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 13px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: rgba(230, 57, 70, 0.16);
+  border: 1px solid rgba(255, 107, 118, 0.55);
+}
+
+.admin-confirm-text {
+  flex: 1 1 260px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #ffe3e6;
+}
+
+.admin-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.admin-status-notice {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: rgba(128, 237, 153, 0.12);
+  border: 1px solid rgba(128, 237, 153, 0.38);
+  color: #b7ffca;
+  font-size: 0.8rem;
+}
+
 .admin-empty {
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -1459,7 +1570,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 58vh;
+  max-height: 52vh;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1468,11 +1579,17 @@ body {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 11px 13px;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.admin-wish-row.is-selected {
+  background: rgba(255, 107, 157, 0.1);
+  border-color: rgba(255, 138, 174, 0.55);
 }
 
 .admin-wish-main {
@@ -1520,6 +1637,13 @@ body {
   color: #9de8ff;
 }
 
+.admin-wish-text-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .admin-wish-text {
   font-size: 0.84rem;
   line-height: 1.5;
@@ -1527,6 +1651,31 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.admin-wish-text.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
+.admin-expand-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: #ffd166;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.admin-expand-btn:hover {
+  color: #fff2c2;
+  text-decoration: underline;
 }
 
 .admin-del-btn {

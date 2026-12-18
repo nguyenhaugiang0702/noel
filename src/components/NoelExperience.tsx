@@ -29,6 +29,7 @@ import {
   type WishItem,
 } from '../lib/wishTypes';
 import {
+  type AdminDeleteScope,
   AdminWishesModal,
   CoupleCreatorModal,
   RoomLockOverlay,
@@ -466,6 +467,37 @@ export default function NoelExperience({
     });
   }
 
+  function applyLocalBulkWishRemoval(
+    wishIds: string[],
+    deletedScope?: AdminDeleteScope
+  ): void {
+    if (deletedScope === 'public' || deletedScope === 'all') {
+      const remaining = wishes.filter((w) => w.id.startsWith('sample-'));
+      wishMgrRef.current?.setWishes(
+        remaining,
+        isCoupleRoom ? 'couple' : 'public'
+      );
+      setWishes(remaining);
+      if (readingWishId && !remaining.some((w) => w.id === readingWishId)) {
+        setReadingWishId(null);
+      }
+      return;
+    }
+
+    if (wishIds.length === 0) return;
+    const removedSet = new Set(wishIds);
+    for (const id of removedSet) {
+      wishMgrRef.current?.removeWish(id);
+    }
+    setWishes((prev) => {
+      const nextList = prev.filter((w) => !removedSet.has(w.id));
+      if (readingWishId && removedSet.has(readingWishId)) {
+        setReadingWishId(nextList[0]?.id ?? null);
+      }
+      return nextList;
+    });
+  }
+
   async function handleAdminDeleteWish(wishId: string): Promise<void> {
     if (!adminToken) return;
     setDeletingWishId(wishId);
@@ -626,7 +658,7 @@ export default function NoelExperience({
         <AdminWishesModal
           adminToken={adminToken}
           onClose={() => setShowAdminManager(false)}
-          onWishDeleted={applyLocalWishRemoval}
+          onWishesDeleted={applyLocalBulkWishRemoval}
         />
       )}
 

@@ -1938,27 +1938,98 @@ export function TreePhotoUploadModal({
 /* ============================================================================
  * 7. Admin Wishes Management Modal (Only accessible on /ad/giang)
  * ========================================================================== */
+const ADMIN_COLLAPSE_MAX_LINES = 5;
+
+function AdminCollapsibleWishText({ text }: { text: string }) {
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  const measureOverflow = useCallback(() => {
+    const el = textRef.current;
+    if (!el) return;
+    if (!expanded) {
+      setIsOverflowing(el.scrollHeight > el.clientHeight + 2);
+    } else {
+      const style = window.getComputedStyle(el);
+      const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+      setIsOverflowing(
+        el.scrollHeight > lineHeight * ADMIN_COLLAPSE_MAX_LINES + 4
+      );
+    }
+  }, [expanded]);
+
+  useLayoutEffect(() => {
+    measureOverflow();
+  }, [text, measureOverflow]);
+
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => measureOverflow());
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measureOverflow);
+    return () => window.removeEventListener('resize', measureOverflow);
+  }, [measureOverflow]);
+
+  return (
+    <div className="admin-wish-text-wrap">
+      <p
+        ref={textRef}
+        className={`admin-wish-text ${!expanded ? 'is-clamped' : ''}`}
+      >
+        {text}
+      </p>
+      {(isOverflowing || expanded) && (
+        <button
+          type="button"
+          className="admin-expand-btn"
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? 'Thu gọn ▴' : 'Xem thêm ▾'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface AdminWishRecord extends WishItem {
   roomSlug: string | null;
   roomLabel: string | null;
 }
 
+export type AdminDeleteScope = 'public' | 'couple' | 'all';
+
+type PendingAdminDelete =
+  | { kind: 'selected'; ids: string[] }
+  | { kind: 'scope'; scope: AdminDeleteScope };
+
 interface AdminWishesModalProps {
   adminToken: string;
   onClose: () => void;
-  onWishDeleted: (wishId: string) => void;
+  onWishesDeleted: (wishIds: string[], deletedScope?: AdminDeleteScope) => void;
 }
 
 export function AdminWishesModal({
   adminToken,
   onClose,
-  onWishDeleted,
+  onWishesDeleted,
 }: AdminWishesModalProps) {
   const [items, setItems] = useState<AdminWishRecord[]>([]);
+  const [coupleRoomsCount, setCoupleRoomsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [statusNotice, setStatusNotice] = useState('');
   const [filter, setFilter] = useState<'all' | 'public' | 'couple'>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [pendingConfirm, setPendingConfirm] =
+    useState<PendingAdminDelete | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1972,6 +2043,7 @@ export function AdminWishesModal({
         });
         const data = (await res.json()) as {
           wishes?: AdminWishRecord[];
+          coupleRoomsCount?: number;
           error?: string;
         };
         if (cancelled) return;
@@ -1980,7 +2052,13 @@ export function AdminWishesModal({
           setLoading(false);
           return;
         }
-        setItems(Array.isArray(data.wishes) ? data.wishes : []);
+        const loaded = Array.isArray(data.wishes) ? data.wishes : [];
+        setItems(loaded);
+        setCoupleRoomsCount(
+          typeof data.coupleRoomsCount === 'number'
+            ? data.coupleRoomsCount
+            : loaded.filter((w) => !w.isPublic).length
+        );
         setLoading(false);
       } catch {
         if (!cancelled) {
@@ -1995,29 +2073,6 @@ export function AdminWishesModal({
     };
   }, [adminToken]);
 
-  async function handleDelete(id: string): Promise<void> {
-    setError('');
-    setDeletingId(id);
-    try {
-      const res = await fetch(`/api/admin/wishes/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { 'x-admin-token': adminToken },
-      });
-      const data = (await res.json()) as { deleted?: boolean; error?: string };
-      if (!res.ok || !data.deleted) {
-        setError(data.error || 'Không thể xóa điều ước này.');
-        setDeletingId(null);
-        return;
-      }
-      setItems((prev) => prev.filter((item) => item.id !== id));
-      onWishDeleted(id);
-      setDeletingId(null);
-    } catch {
-      setError('Lỗi kết nối khi xóa điều ước.');
-      setDeletingId(null);
-    }
-  }
-
   const filtered = useMemo(() => {
     if (filter === 'public') return items.filter((w) => w.isPublic);
     if (filter === 'couple') return items.filter((w) => !w.isPublic);
@@ -2029,6 +2084,178 @@ export function AdminWishesModal({
     [items]
   );
   const coupleCount = items.length - publicCount;
+  const effectiveCoupleTotal = Math.max(coupleCount, coupleRoomsCount);
+  const hasAnyData = items.length > 0 || coupleRoomsCount > 0;
+
+  const selectedInFiltered = useMemo(
+    () => filtered.filter((item) => selectedIds.has(item.id)).map((item) => item.id),
+    [filtered, selectedIds]
+  );
+
+  const allFilteredSelected =
+    filtered.length > 0 && selectedInFiltered.length === filtered.length;
+  const someFilteredSelected =
+    selectedInFiltered.length > 0 && selectedInFiltered.length < filtered.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someFilteredSelected;
+    }
+  }, [someFilteredSelected]);
+
+  function handleChangeFilter(next: 'all' | 'public' | 'couple'): void {
+    setFilter(next);
+    setSelectedIds(new Set());
+    setPendingConfirm(null);
+  }
+
+  function handleToggleSelect(id: string): void {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setPendingConfirm((prev) => (prev?.kind === 'selected' ? null : prev));
+  }
+
+  function handleToggleSelectAll(): void {
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((item) => item.id)));
+    }
+    setPendingConfirm((prev) => (prev?.kind === 'selected' ? null : prev));
+  }
+
+  async function handleDeleteSingle(id: string): Promise<void> {
+    setError('');
+    setStatusNotice('');
+    setDeletingId(id);
+    try {
+      const res = await fetch(`/api/admin/wishes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-token': adminToken },
+      });
+      const data = (await res.json()) as {
+        deleted?: boolean;
+        deletedRooms?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.deleted) {
+        setError(data.error || 'Không thể xóa điều ước này.');
+        setDeletingId(null);
+        return;
+      }
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      setSelectedIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      if (typeof data.deletedRooms === 'number' && data.deletedRooms > 0) {
+        setCoupleRoomsCount((prev) => Math.max(0, prev - data.deletedRooms!));
+      }
+      onWishesDeleted([id]);
+      setDeletingId(null);
+    } catch {
+      setError('Lỗi kết nối khi xóa điều ước.');
+      setDeletingId(null);
+    }
+  }
+
+  async function executeBulkDelete(action: PendingAdminDelete): Promise<void> {
+    setError('');
+    setStatusNotice('');
+    setBulkBusy(true);
+
+    try {
+      const payload =
+        action.kind === 'selected'
+          ? { ids: action.ids }
+          : { scope: action.scope };
+
+      const res = await fetch('/api/admin/wishes', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': adminToken,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json()) as {
+        deleted?: boolean;
+        deletedIds?: string[];
+        deletedRooms?: number;
+        scope?: AdminDeleteScope;
+        error?: string;
+      };
+
+      if (!res.ok || !data.deleted) {
+        setError(data.error || 'Không thể thực hiện thao tác xóa hàng loạt.');
+        setBulkBusy(false);
+        return;
+      }
+
+      if (action.kind === 'selected') {
+        const deletedIds = Array.isArray(data.deletedIds)
+          ? data.deletedIds
+          : action.ids;
+        const deletedSet = new Set(deletedIds);
+        setItems((prev) => prev.filter((item) => !deletedSet.has(item.id)));
+        setSelectedIds(new Set());
+        if (typeof data.deletedRooms === 'number' && data.deletedRooms > 0) {
+          setCoupleRoomsCount((prev) => Math.max(0, prev - data.deletedRooms!));
+        }
+        onWishesDeleted(deletedIds);
+        setStatusNotice(
+          data.deletedRooms
+            ? `✓ Đã xóa ${deletedIds.length} mục đã chọn (kèm ${data.deletedRooms} phòng couple).`
+            : `✓ Đã xóa ${deletedIds.length} mục đã chọn.`
+        );
+      } else if (action.scope === 'public') {
+        setItems((prev) => prev.filter((item) => !item.isPublic));
+        setSelectedIds(new Set());
+        onWishesDeleted([], 'public');
+        setStatusNotice('✓ Đã xóa hết toàn bộ điều ước ở Bầu trời chung.');
+      } else if (action.scope === 'couple') {
+        setItems((prev) => prev.filter((item) => item.isPublic));
+        setCoupleRoomsCount(0);
+        setSelectedIds(new Set());
+        onWishesDeleted([], 'couple');
+        setStatusNotice('✓ Đã xóa hết toàn bộ Phòng đôi, thư couple & ảnh kỷ niệm.');
+      } else {
+        setItems([]);
+        setCoupleRoomsCount(0);
+        setSelectedIds(new Set());
+        onWishesDeleted([], 'all');
+        setStatusNotice(
+          '✓ Đã xóa TẤT CẢ điều ước công khai & phòng cặp đôi khỏi hệ thống.'
+        );
+      }
+
+      setPendingConfirm(null);
+      setBulkBusy(false);
+    } catch {
+      setError('Lỗi kết nối mạng khi xóa hàng loạt.');
+      setBulkBusy(false);
+    }
+  }
+
+  function getConfirmMessage(action: PendingAdminDelete): string {
+    if (action.kind === 'selected') {
+      return `Xác nhận xóa ${action.ids.length} mục đang chọn? (Nếu là thư phòng đôi, link phòng & ảnh kỷ niệm đi kèm cũng sẽ bị xóa.)`;
+    }
+    if (action.scope === 'public') {
+      return `Xác nhận xóa HẾT toàn bộ ${publicCount} điều ước ở Bầu trời chung? Hành động này không thể hoàn tác.`;
+    }
+    if (action.scope === 'couple') {
+      return `Xác nhận xóa HẾT toàn bộ Phòng đôi (${effectiveCoupleTotal} phòng/thư couple kèm ảnh kỷ niệm)? Hành động này không thể hoàn tác.`;
+    }
+    return `Xác nhận xóa TẤT CẢ điều ước công khai (${publicCount}) và toàn bộ Phòng đôi (${effectiveCoupleTotal} phòng kèm ảnh kỷ niệm)? Hành động này không thể hoàn tác.`;
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -2040,10 +2267,11 @@ export function AdminWishesModal({
       >
         <div className="modal-header">
           <div>
-            <h2>🛡️ Quản lý điều ước (Admin)</h2>
+            <h2>🛡️ Quản lý điều ước &amp; Couple (Admin)</h2>
             <p className="modal-subtitle">
-              Tổng cộng {items.length} điều ước trên Supabase • Bấm nút Xóa để
-              gỡ ngay khỏi hệ thống &amp; cảnh 3D.
+              Tổng cộng {items.length} điều ước ({publicCount} công khai •{' '}
+              {coupleCount} couple / {coupleRoomsCount} phòng) • Chọn từng mục
+              hoặc xóa hàng loạt.
             </p>
           </div>
           <button
@@ -2060,40 +2288,165 @@ export function AdminWishesModal({
           <button
             type="button"
             className={`admin-tab ${filter === 'all' ? 'active' : ''}`}
-            onClick={() => setFilter('all')}
+            onClick={() => handleChangeFilter('all')}
           >
             Tất cả ({items.length})
           </button>
           <button
             type="button"
             className={`admin-tab ${filter === 'public' ? 'active' : ''}`}
-            onClick={() => setFilter('public')}
+            onClick={() => handleChangeFilter('public')}
           >
             ✨ Bầu trời chung ({publicCount})
           </button>
           <button
             type="button"
             className={`admin-tab ${filter === 'couple' ? 'active' : ''}`}
-            onClick={() => setFilter('couple')}
+            onClick={() => handleChangeFilter('couple')}
           >
-            💌 Phòng đôi ({coupleCount})
+            💌 Phòng đôi ({effectiveCoupleTotal})
           </button>
         </div>
 
+        {!loading && (
+          <div className="admin-bulk-toolbar">
+            <div className="admin-bulk-row">
+              <label
+                className={`admin-select-all ${
+                  filtered.length === 0 ? 'is-disabled' : ''
+                }`}
+              >
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="admin-checkbox"
+                  checked={allFilteredSelected}
+                  disabled={filtered.length === 0 || bulkBusy}
+                  onChange={handleToggleSelectAll}
+                />
+                <span>
+                  Chọn tất cả ({selectedInFiltered.length}/{filtered.length})
+                </span>
+              </label>
+
+              {selectedInFiltered.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    setPendingConfirm({
+                      kind: 'selected',
+                      ids: selectedInFiltered,
+                    })
+                  }
+                >
+                  🗑️ Xóa đã chọn ({selectedInFiltered.length})
+                </button>
+              )}
+            </div>
+
+            <div className="admin-bulk-row admin-bulk-danger-group">
+              {(filter === 'all' || filter === 'public') && (
+                <button
+                  type="button"
+                  className="btn btn-danger-outline btn-sm"
+                  disabled={publicCount === 0 || bulkBusy}
+                  onClick={() =>
+                    setPendingConfirm({ kind: 'scope', scope: 'public' })
+                  }
+                >
+                  🧹 Xóa hết Bầu trời chung ({publicCount})
+                </button>
+              )}
+
+              {(filter === 'all' || filter === 'couple') && (
+                <button
+                  type="button"
+                  className="btn btn-danger-outline btn-sm"
+                  disabled={effectiveCoupleTotal === 0 || bulkBusy}
+                  onClick={() =>
+                    setPendingConfirm({ kind: 'scope', scope: 'couple' })
+                  }
+                >
+                  🧹 Xóa hết Phòng đôi ({effectiveCoupleTotal})
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={!hasAnyData || bulkBusy}
+                onClick={() =>
+                  setPendingConfirm({ kind: 'scope', scope: 'all' })
+                }
+              >
+                💥 Xóa tất cả (Điều ước &amp; Couple)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {pendingConfirm && (
+          <div className="admin-confirm-bar" role="alert">
+            <p className="admin-confirm-text">
+              ⚠️ {getConfirmMessage(pendingConfirm)}
+            </p>
+            <div className="admin-confirm-actions">
+              <button
+                type="button"
+                className="btn glass btn-sm"
+                disabled={bulkBusy}
+                onClick={() => setPendingConfirm(null)}
+              >
+                Huỷ
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={bulkBusy}
+                onClick={() => executeBulkDelete(pendingConfirm)}
+              >
+                {bulkBusy ? 'Đang xóa...' : '✓ Xác nhận xóa'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {statusNotice && <p className="admin-status-notice">{statusNotice}</p>}
         {error && <p className="form-error">{error}</p>}
 
         {loading ? (
           <p className="admin-empty">Đang tải danh sách điều ước...</p>
         ) : filtered.length === 0 ? (
-          <p className="admin-empty">Chưa có điều ước nào trong mục này.</p>
+          <p className="admin-empty">
+            {filter === 'couple' && coupleRoomsCount > 0
+              ? `Còn ${coupleRoomsCount} phòng couple trống (chưa có thư). Bạn có thể bấm "Xóa hết Phòng đôi" để dọn sạch.`
+              : 'Chưa có điều ước nào trong mục này.'}
+          </p>
         ) : (
           <div className="admin-wish-list">
             {filtered.map((item) => {
               const spec =
                 STAR_COLOR_SPECS[item.starColor] ?? STAR_COLOR_SPECS.gold;
-              const isBusy = deletingId === item.id;
+              const isBusy = deletingId === item.id || bulkBusy;
+              const isSelected = selectedIds.has(item.id);
               return (
-                <div className="admin-wish-row" key={item.id}>
+                <div
+                  className={`admin-wish-row ${isSelected ? 'is-selected' : ''}`}
+                  key={item.id}
+                >
+                  <label className="admin-checkbox-cell">
+                    <input
+                      type="checkbox"
+                      className="admin-checkbox"
+                      checked={isSelected}
+                      disabled={bulkBusy}
+                      aria-label={`Chọn điều ước của ${item.authorName}`}
+                      onChange={() => handleToggleSelect(item.id)}
+                    />
+                  </label>
+
                   <div className="admin-wish-main">
                     <div className="admin-wish-meta">
                       <span
@@ -2123,16 +2476,17 @@ export function AdminWishesModal({
                         {formatVietnameseDate(item.createdAt)}
                       </span>
                     </div>
-                    <p className="admin-wish-text">{item.message}</p>
+
+                    <AdminCollapsibleWishText text={item.message} />
                   </div>
 
                   <button
                     type="button"
                     className="btn btn-danger btn-sm admin-del-btn"
                     disabled={isBusy}
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => handleDeleteSingle(item.id)}
                   >
-                    {isBusy ? 'Đang xóa...' : '🗑️ Xóa'}
+                    {deletingId === item.id ? 'Đang xóa...' : '🗑️ Xóa'}
                   </button>
                 </div>
               );

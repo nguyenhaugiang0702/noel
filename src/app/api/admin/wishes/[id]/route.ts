@@ -5,6 +5,7 @@ import {
   isSupabaseConfigured,
 } from '../../../../../lib/supabaseAdmin';
 import { isValidUuid, verifyAdminToken } from '../../../../../lib/security';
+import { cleanupOrphanedCoupleRooms } from '../../../../../lib/adminCleanup';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,12 @@ export async function DELETE(
     );
   }
 
+  const { data: existing } = await supabase
+    .from('wishes')
+    .select('id, room_id')
+    .eq('id', id)
+    .maybeSingle();
+
   const { error } = await supabase.from('wishes').delete().eq('id', id);
 
   if (error) {
@@ -52,6 +59,11 @@ export async function DELETE(
     );
   }
 
-  return NextResponse.json({ deleted: true, id });
+  const roomId = (existing as { room_id?: string | null } | null)?.room_id;
+  const deletedRooms = roomId
+    ? await cleanupOrphanedCoupleRooms(supabase, [roomId])
+    : 0;
+
+  return NextResponse.json({ deleted: true, id, deletedRooms });
 }
 
