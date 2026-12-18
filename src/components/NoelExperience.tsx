@@ -30,6 +30,7 @@ import {
   WishComposerModal,
   WishReaderModal,
 } from './WishModals';
+import CursorSnowEffect from './CursorSnowEffect';
 
 const IDLE_SPIN_SPEED = 0.14;
 
@@ -221,7 +222,8 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
       // 1. Check 3D Wish Stars first so tapping floating wishes feels responsive
       const hitWish = wishManager.pickWishAtNdc(ndc.x, ndc.y);
       if (hitWish) {
-        chime.playPinchOpen();
+        wishManager.triggerWishOpenBurst(hitWish.id);
+        chime.playWishOpen();
         setReadingWishId(hitWish.id);
         return;
       }
@@ -318,6 +320,7 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
   return (
     <>
       <div id="scene-container" ref={sceneContainerRef} />
+      <CursorSnowEffect />
 
       <header className="hud-top">
         <div className="action-bar">
@@ -421,7 +424,11 @@ export default function NoelExperience({ roomSlug }: NoelExperienceProps) {
           wishes={wishes}
           activeWishId={readingWishId}
           isCoupleRoom={isCoupleRoom}
-          onSelectWish={(id) => setReadingWishId(id)}
+          onSelectWish={(id) => {
+            wishMgrRef.current?.triggerWishOpenBurst(id);
+            chimeRef.current?.playWishOpen();
+            setReadingWishId(id);
+          }}
           onClose={() => setReadingWishId(null)}
           onOpenReply={() => setShowWishComposer(true)}
         />

@@ -9,6 +9,7 @@ export type WishSkyMode = 'public' | 'couple';
 export interface WishLanternManager {
   setWishes: (wishes: WishItem[], mode: WishSkyMode) => void;
   launchWish: (wish: WishItem) => void;
+  triggerWishOpenBurst: (wishId: string) => void;
   pickWishAtNdc: (ndcX: number, ndcY: number) => WishItem | null;
   setHoveredWishId: (id: string | null) => void;
   update: (dt: number, elapsed: number) => void;
@@ -47,6 +48,7 @@ interface LanternInstance {
   // Launch spiral animation state
   launchProgress: number; // 0..1 (1 = settled in orbit)
   launchStartPos: THREE.Vector3;
+  openFlare: number; // 0..1 temporary radiant pulse when opened
   isFeatured: boolean;
 }
 
@@ -369,6 +371,7 @@ export function createWishLanternManager(
       currentScale: launchNow ? 0.2 : baseScale,
       launchProgress: launchNow ? 0 : 1,
       launchStartPos: startPos,
+      openFlare: 0,
       isFeatured,
     };
   }
@@ -430,6 +433,14 @@ export function createWishLanternManager(
 
     const spec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
     emitStardust(created.launchStartPos, 32, spec.threeColor, 1.35);
+  }
+
+  function triggerWishOpenBurst(wishId: string): void {
+    const item = lanterns.find((l) => l.wish.id === wishId);
+    if (!item) return;
+    item.openFlare = 1;
+    const spec = STAR_COLOR_SPECS[item.wish.starColor] ?? STAR_COLOR_SPECS.gold;
+    emitStardust(item.group.position, 42, spec.threeColor, 1.85);
   }
 
   function pickWishAtNdc(ndcX: number, ndcY: number): WishItem | null {
@@ -505,10 +516,18 @@ export function createWishLanternManager(
       }
 
       const isHovered = hoveredWishId === item.wish.id;
+      if (item.openFlare > 0.001) {
+        item.openFlare = Math.max(0, item.openFlare - safeDt * 1.45);
+      }
+      const flareBoost = Math.sin(item.openFlare * Math.PI) * 0.65;
+
       const launchScaleFactor =
         item.launchProgress < 1 ? 0.3 + easeOutCubic(item.launchProgress) * 0.9 : 1;
       const targetScale =
-        item.baseScale * launchScaleFactor * (isHovered ? 1.32 : 1.0);
+        item.baseScale *
+        launchScaleFactor *
+        (isHovered ? 1.32 : 1.0) *
+        (1 + flareBoost);
       item.currentScale = THREE.MathUtils.lerp(
         item.currentScale,
         targetScale,
@@ -516,11 +535,12 @@ export function createWishLanternManager(
       );
       item.group.scale.setScalar(item.currentScale);
 
-      // Gentle halo twinkle
+      // Gentle halo twinkle + radiant burst when opened
       const pulse =
         (item.isFeatured ? 1.55 : 1.08) *
         (0.92 + Math.sin(elapsed * 2.8 + item.bobPhase) * 0.14) *
-        (isHovered ? 1.22 : 1.0);
+        (isHovered ? 1.22 : 1.0) *
+        (1 + flareBoost * 1.15);
       item.halo.scale.set(pulse, pulse, 1);
 
       // Show floating name badge smoothly on couple rooms or when hovered
@@ -591,6 +611,7 @@ export function createWishLanternManager(
   return {
     setWishes,
     launchWish,
+    triggerWishOpenBurst,
     pickWishAtNdc,
     setHoveredWishId,
     update,

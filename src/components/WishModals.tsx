@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type CSSProperties,
   type ChangeEvent,
   type FormEvent,
   useEffect,
@@ -830,8 +831,253 @@ export function CoupleCreatorModal({
 }
 
 /* ============================================================================
- * 3. Wish Reader Card Modal (Opens when tapping any 3D Wish Star)
+ * 3. Wish Reader Card Modal (Starlight Unfold + Sparkle Burst FX)
  * ========================================================================== */
+interface WishFxParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  rot: number;
+  vRot: number;
+  age: number;
+  life: number;
+  color: string;
+  shape: 'star4' | 'flake' | 'orb';
+  ambient: boolean;
+  phase: number;
+}
+
+function drawFourPointStar(
+  ctx: CanvasRenderingContext2D,
+  r: number
+): void {
+  const inner = r * 0.28;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? r : inner;
+    const angle = (i * Math.PI) / 4;
+    const px = Math.cos(angle) * rad;
+    const py = Math.sin(angle) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawMiniFlake(ctx: CanvasRenderingContext2D, r: number): void {
+  ctx.lineWidth = 1.25;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -r);
+    ctx.moveTo(0, -r * 0.55);
+    ctx.lineTo(-r * 0.28, -r * 0.8);
+    ctx.moveTo(0, -r * 0.55);
+    ctx.lineTo(r * 0.28, -r * 0.8);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function WishOpeningFxCanvas({
+  triggerKey,
+  primaryHex,
+  glowHex,
+}: {
+  triggerKey: string;
+  primaryHex: string;
+  glowHex: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resize(): void {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas!.width = Math.floor(width * dpr);
+      canvas!.height = Math.floor(height * dpr);
+      canvas!.style.width = `${width}px`;
+      canvas!.style.height = `${height}px`;
+      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    resize();
+
+    const cx = width / 2;
+    const cy = height / 2;
+    const palette = [primaryHex, glowHex, '#fff8e1', '#d8f3ff'];
+    const particles: WishFxParticle[] = [];
+
+    // 1. Radiant starburst radiating outward behind the wish card
+    const burstTotal = 54;
+    for (let i = 0; i < burstTotal; i++) {
+      const angle = (i / burstTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const speed = 130 + Math.random() * 290;
+      const shape: WishFxParticle['shape'] =
+        i % 3 === 0 ? 'star4' : i % 3 === 1 ? 'flake' : 'orb';
+      particles.push({
+        x: cx + Math.cos(angle) * 24,
+        y: cy + Math.sin(angle) * 20,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 20,
+        size: shape === 'orb' ? 3 + Math.random() * 4.5 : 6 + Math.random() * 8,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 4.5,
+        age: 0,
+        life: 0.85 + Math.random() * 0.9,
+        color: palette[i % palette.length],
+        shape,
+        ambient: false,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    // 2. Gentle ambient twinkling firefly stars drifting around the modal
+    for (let i = 0; i < 24; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const rx = 170 + Math.random() * 140;
+      const ry = 120 + Math.random() * 110;
+      particles.push({
+        x: cx + Math.cos(angle) * rx,
+        y: cy + Math.sin(angle) * ry,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -8 - Math.random() * 18,
+        size: 3.5 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 1.6,
+        age: Math.random() * 2,
+        life: 2.2 + Math.random() * 1.8,
+        color: palette[i % palette.length],
+        shape: i % 2 === 0 ? 'star4' : 'orb',
+        ambient: true,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    let waveAge = 0;
+    const waveLife = 0.72;
+    let rafId = 0;
+    let lastTs = 0;
+
+    function tick(ts: number): void {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+
+      ctx!.clearRect(0, 0, width, height);
+
+      // Expanding glowing light wave behind the card on reveal
+      if (waveAge < waveLife) {
+        waveAge += dt;
+        const wt = Math.min(1, waveAge / waveLife);
+        const eased = 1 - Math.pow(1 - wt, 3);
+        const radius = 40 + eased * 320;
+        const alpha = (1 - wt) * 0.52;
+
+        ctx!.save();
+        ctx!.beginPath();
+        ctx!.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+        ctx!.strokeStyle = primaryHex;
+        ctx!.globalAlpha = alpha;
+        ctx!.lineWidth = 3 * (1 - wt) + 0.8;
+        ctx!.shadowColor = glowHex;
+        ctx!.shadowBlur = 18;
+        ctx!.stroke();
+        ctx!.restore();
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.age += dt;
+
+        if (p.age >= p.life) {
+          if (p.ambient) {
+            // Recycle ambient floating stardust gracefully around the card
+            const angle = Math.random() * Math.PI * 2;
+            const rx = 155 + Math.random() * 145;
+            const ry = 105 + Math.random() * 115;
+            p.x = width / 2 + Math.cos(angle) * rx;
+            p.y = height / 2 + Math.sin(angle) * ry;
+            p.age = 0;
+          } else {
+            particles.splice(i, 1);
+            continue;
+          }
+        }
+
+        const t = p.age / p.life;
+        if (!p.ambient) {
+          const damp = Math.exp(-2.6 * dt);
+          p.vx *= damp;
+          p.vy = p.vy * damp + 42 * dt;
+        }
+        p.x += (p.vx + Math.sin(p.age * 3.5 + p.phase) * 10) * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vRot * dt;
+
+        const env = p.ambient
+          ? Math.sin(t * Math.PI) * 0.78
+          : Math.min(1, t / 0.1) * Math.pow(1 - t, 1.3);
+        const twinkle = 0.72 + Math.sin(p.age * 11 + p.phase) * 0.28;
+
+        ctx!.save();
+        ctx!.globalAlpha = Math.max(0, Math.min(1, env * twinkle));
+        ctx!.translate(p.x, p.y);
+        ctx!.rotate(p.rot);
+        ctx!.fillStyle = p.color;
+        ctx!.strokeStyle = p.color;
+        ctx!.shadowColor = glowHex;
+        ctx!.shadowBlur = 10;
+
+        if (p.shape === 'star4') {
+          drawFourPointStar(ctx!, p.size);
+        } else if (p.shape === 'flake') {
+          drawMiniFlake(ctx!, p.size);
+        } else {
+          ctx!.beginPath();
+          ctx!.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
+          ctx!.fill();
+        }
+        ctx!.restore();
+      }
+
+      rafId = requestAnimationFrame(tick);
+    }
+
+    rafId = requestAnimationFrame(tick);
+    window.addEventListener('resize', resize);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [triggerKey, primaryHex, glowHex]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="wish-fx-canvas"
+      aria-hidden="true"
+    />
+  );
+}
+
 interface WishReaderModalProps {
   wishes: WishItem[];
   activeWishId: string;
@@ -869,19 +1115,32 @@ export function WishReaderModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop wish-reader-backdrop" onClick={onClose}>
+      <WishOpeningFxCanvas
+        triggerKey={wish.id}
+        primaryHex={colorSpec.hex}
+        glowHex={colorSpec.glowHex}
+      />
+
       <div
+        key={wish.id}
         className="modal-card wish-reader-card glass"
-        style={{
-          borderColor: `${colorSpec.hex}88`,
-          boxShadow: `0 18px 50px rgba(0, 0, 0, 0.55), 0 0 36px ${colorSpec.glowHex}33`,
-        }}
+        style={
+          {
+            '--wish-color': colorSpec.hex,
+            '--wish-glow': colorSpec.glowHex,
+            borderColor: `${colorSpec.hex}99`,
+            boxShadow: `0 22px 60px rgba(0, 0, 0, 0.62), 0 0 46px ${colorSpec.glowHex}44, inset 0 0 28px ${colorSpec.glowHex}18`,
+          } as CSSProperties
+        }
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="wish-card-sheen" aria-hidden="true" />
+
         <div className="wish-reader-top">
-          <div className="wish-star-pill" style={{ borderColor: colorSpec.hex }}>
+          <div className="wish-star-pill" style={{ borderColor: `${colorSpec.hex}aa` }}>
             <span
               className="color-dot"
               style={{
@@ -903,7 +1162,13 @@ export function WishReaderModal({
           </button>
         </div>
 
-        <div className="wish-reader-header">
+        <div className="wish-crest-wrap">
+          <div className="wish-crest-ring" />
+          <div className="wish-crest-ring wish-crest-ring-outer" />
+          <div className="wish-crest-core">✦</div>
+        </div>
+
+        <div className="wish-reader-header wish-reveal-1">
           <strong style={{ color: colorSpec.hex }}>
             {wish.recipientName
               ? `${wish.authorName} 💌 ${wish.recipientName}`
@@ -916,9 +1181,19 @@ export function WishReaderModal({
           )}
         </div>
 
-        <p className="wish-message-body">“{wish.message}”</p>
+        <div className="wish-divider" aria-hidden="true" />
 
-        <div className="wish-reader-footer">
+        <div className="wish-message-frame wish-reveal-2">
+          <span className="wish-corner-glint wish-glint-tl" aria-hidden="true">
+            ✦
+          </span>
+          <span className="wish-corner-glint wish-glint-br" aria-hidden="true">
+            ✦
+          </span>
+          <p className="wish-message-body">“{wish.message}”</p>
+        </div>
+
+        <div className="wish-reader-footer wish-reveal-3">
           {wishes.length > 1 ? (
             <div className="wish-nav-group">
               <button type="button" className="btn glass btn-sm" onClick={goPrev}>

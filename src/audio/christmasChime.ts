@@ -6,6 +6,7 @@ export interface ChristmasChime {
   playPinchOpen: () => void;
   playPinchClose: () => void;
   playWishLaunch: () => void;
+  playWishOpen: () => void;
 }
 
 /**
@@ -90,6 +91,13 @@ export function createChristmasChime(): ChristmasChime {
       playNote(783.99, 0.16, 0.4, 0.06);
       playNote(1046.5, 0.25, 0.55, 0.065);
       playNote(1318.51, 0.36, 0.7, 0.05);
+    },
+    playWishOpen: () => {
+      // Dreamy shimmering bell chord on opening a wish star
+      playNote(783.99, 0, 0.45, 0.05);
+      playNote(987.77, 0.06, 0.48, 0.055);
+      playNote(1174.66, 0.12, 0.52, 0.055);
+      playNote(1567.98, 0.2, 0.72, 0.045);
     },
   };
 }
