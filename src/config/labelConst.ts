@@ -109,6 +109,10 @@ export const HUD_LABELS = {
   /** Tooltip chuyển bài nhạc nền */
   nextTrackTooltip: (current: number, total: number) =>
     `Chuyển bài nhạc nền (đang chọn bài ${current}/${total})`,
+  /** Nút gom menu trên giao diện mobile */
+  mobileMenuOpen: 'Tiện ích',
+  mobileMenuClose: 'Đóng',
+  mobileMenuAria: 'Mở danh sách chức năng',
 } as const;
 
 /* ============================================================================

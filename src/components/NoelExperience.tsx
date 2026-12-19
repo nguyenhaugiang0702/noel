@@ -94,6 +94,8 @@ export default function NoelExperience({
   const [trackCount, setTrackCount] = useState(0);
   const [photoLayoutMode, setPhotoLayoutMode] = useState<BaseMode>('NORMAL');
   const photoLayoutModeRef = useRef<BaseMode>('NORMAL');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const hudMenuRef = useRef<HTMLDivElement | null>(null);
   const [showSoundOverlay, setShowSoundOverlay] = useState(true);
   const [overlayClosing, setOverlayClosing] = useState(false);
 
@@ -424,6 +426,7 @@ export default function NoelExperience({
     photoMgrRef.current?.closeZoomedPhoto();
     photoLayoutModeRef.current = 'GALLERY';
     setPhotoLayoutMode('GALLERY');
+    setMobileMenuOpen(false);
     chimeRef.current?.playPinchOpen();
   }
 
@@ -431,8 +434,26 @@ export default function NoelExperience({
     photoMgrRef.current?.closeZoomedPhoto();
     photoLayoutModeRef.current = 'NORMAL';
     setPhotoLayoutMode('NORMAL');
+    setMobileMenuOpen(false);
     chimeRef.current?.playPinchClose();
   }
+
+  // Close mobile HUD menu automatically when tapping outside it
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    function handleOutsidePointerDown(e: PointerEvent): void {
+      if (
+        hudMenuRef.current &&
+        e.target instanceof Node &&
+        !hudMenuRef.current.contains(e.target)
+      ) {
+        setMobileMenuOpen(false);
+      }
+    }
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () =>
+      window.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [mobileMenuOpen]);
 
   function handleEnterExperience(): void {
     if (overlayClosing) return;
@@ -593,108 +614,148 @@ export default function NoelExperience({
       <CursorSnowEffect />
 
       <header className="hud-top">
-        <div className="action-bar">
-          {isCoupleRoom ? (
-            <>
-              {coupleRoom && (
+        <div className="hud-menu-wrap" ref={hudMenuRef}>
+          <button
+            type="button"
+            className={`btn glass hud-mobile-toggle ${
+              mobileMenuOpen ? 'is-open' : ''
+            }`}
+            aria-expanded={mobileMenuOpen}
+            aria-label={HUD_LABELS.mobileMenuAria}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            <span>{mobileMenuOpen ? '✕' : '☰'}</span>
+            <span>
+              {mobileMenuOpen
+                ? HUD_LABELS.mobileMenuClose
+                : HUD_LABELS.mobileMenuOpen}
+            </span>
+          </button>
+
+          <div
+            className={`action-bar ${mobileMenuOpen ? 'is-mobile-open' : ''}`}
+          >
+            {isCoupleRoom ? (
+              <>
+                {coupleRoom && (
+                  <button
+                    className="btn glass"
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setShowRoomShare(true);
+                    }}
+                  >
+                    <span>🔗</span> {HUD_LABELS.shareQr}
+                  </button>
+                )}
+                <Link
+                  href="/"
+                  className="btn glass"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <span>🎄</span> {HUD_LABELS.publicHall}
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-rose"
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowCoupleCreator(true);
+                  }}
+                >
+                  <span>💌</span> {HUD_LABELS.createCoupleLink}
+                </button>
+                <button
+                  className="btn btn-gold"
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowWishComposer(true);
+                  }}
+                >
+                  <span>✨</span> {HUD_LABELS.releaseWish}
+                </button>
                 <button
                   className="btn glass"
                   type="button"
-                  onClick={() => setShowRoomShare(true)}
+                  title={HUD_LABELS.addPhotosTooltip}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowPhotoUploader(true);
+                  }}
                 >
-                  <span>🔗</span> {HUD_LABELS.shareQr}
+                  <span>🖼️</span> {HUD_LABELS.addPhotos}
                 </button>
-              )}
-              <Link href="/" className="btn glass">
-                <span>🎄</span> {HUD_LABELS.publicHall}
-              </Link>
-            </>
-          ) : (
-            <>
+              </>
+            )}
+
+            {isAdmin && (
               <button
-                className="btn btn-rose"
+                className="btn btn-danger"
                 type="button"
-                onClick={() => setShowCoupleCreator(true)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowAdminManager(true);
+                }}
               >
-                <span>💌</span> {HUD_LABELS.createCoupleLink}
+                <span>🛡️</span> {HUD_LABELS.adminManage}
               </button>
-              <button
-                className="btn btn-gold"
-                type="button"
-                onClick={() => setShowWishComposer(true)}
-              >
-                <span>✨</span> {HUD_LABELS.releaseWish}
-              </button>
+            )}
+
+            <button
+              className={`btn glass ${
+                photoLayoutMode === 'GALLERY' ? 'active-toggle' : ''
+              }`}
+              type="button"
+              aria-pressed={photoLayoutMode === 'GALLERY'}
+              title={HUD_LABELS.showAllPhotosTooltip}
+              onClick={handleShowAllPhotos}
+            >
+              <span>🖼️</span> {HUD_LABELS.showAllPhotos}
+            </button>
+
+            <button
+              className={`btn glass ${
+                photoLayoutMode === 'NORMAL' ? 'active-toggle' : ''
+              }`}
+              type="button"
+              aria-pressed={photoLayoutMode === 'NORMAL'}
+              title={HUD_LABELS.returnPhotosToTreeTooltip}
+              onClick={handleReturnPhotosToTree}
+            >
+              <span>🎄</span> {HUD_LABELS.returnPhotosToTree}
+            </button>
+
+            <button
+              className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
+              type="button"
+              aria-pressed={soundOn}
+              title={
+                soundOn
+                  ? HUD_LABELS.musicTurnOffTooltip
+                  : HUD_LABELS.musicTurnOnTooltip
+              }
+              onClick={handleSoundToggle}
+            >
+              <span>{soundOn ? '🎵' : '🔇'}</span>{' '}
+              {soundOn ? HUD_LABELS.musicOn : HUD_LABELS.musicOff}
+            </button>
+
+            {trackCount > 1 && (
               <button
                 className="btn glass"
                 type="button"
-                title={HUD_LABELS.addPhotosTooltip}
-                onClick={() => setShowPhotoUploader(true)}
+                title={HUD_LABELS.nextTrackTooltip(trackIndex + 1, trackCount)}
+                onClick={handleNextTrack}
               >
-                <span>🖼️</span> {HUD_LABELS.addPhotos}
+                <span>⏭️</span> {trackIndex + 1}/{trackCount}
               </button>
-            </>
-          )}
-
-          {isAdmin && (
-            <button
-              className="btn btn-danger"
-              type="button"
-              onClick={() => setShowAdminManager(true)}
-            >
-              <span>🛡️</span> {HUD_LABELS.adminManage}
-            </button>
-          )}
-
-          <button
-            className={`btn glass ${
-              photoLayoutMode === 'GALLERY' ? 'active-toggle' : ''
-            }`}
-            type="button"
-            aria-pressed={photoLayoutMode === 'GALLERY'}
-            title={HUD_LABELS.showAllPhotosTooltip}
-            onClick={handleShowAllPhotos}
-          >
-            <span>🖼️</span> {HUD_LABELS.showAllPhotos}
-          </button>
-
-          <button
-            className={`btn glass ${
-              photoLayoutMode === 'NORMAL' ? 'active-toggle' : ''
-            }`}
-            type="button"
-            aria-pressed={photoLayoutMode === 'NORMAL'}
-            title={HUD_LABELS.returnPhotosToTreeTooltip}
-            onClick={handleReturnPhotosToTree}
-          >
-            <span>🎄</span> {HUD_LABELS.returnPhotosToTree}
-          </button>
-
-          <button
-            className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
-            type="button"
-            aria-pressed={soundOn}
-            title={
-              soundOn
-                ? HUD_LABELS.musicTurnOffTooltip
-                : HUD_LABELS.musicTurnOnTooltip
-            }
-            onClick={handleSoundToggle}
-          >
-            <span>{soundOn ? '🎵' : '🔇'}</span>{' '}
-            {soundOn ? HUD_LABELS.musicOn : HUD_LABELS.musicOff}
-          </button>
-
-          {trackCount > 1 && (
-            <button
-              className="btn glass"
-              type="button"
-              title={HUD_LABELS.nextTrackTooltip(trackIndex + 1, trackCount)}
-              onClick={handleNextTrack}
-            >
-              <span>⏭️</span> {trackIndex + 1}/{trackCount}
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </header>
 
