@@ -50,6 +50,7 @@ import {
   type AdminDeleteScope,
   AdminWishesModal,
   CoupleCreatorModal,
+  type FireworksPreviewPayload,
   FireworksTestModal,
   RoomLockOverlay,
   RoomShareModal,
@@ -575,7 +576,7 @@ export default function NoelExperience({
   );
 
   const launchFireworksShow = useCallback(
-    (daysOverride: number | null, markRoomProgress: boolean) => {
+    (payload: FireworksPreviewPayload, markRoomProgress: boolean) => {
       if (fireworksRunning) return;
       // Return any spread gallery photos back onto the tree so the sky stays unobstructed
       photoMgrRef.current?.closeZoomedPhoto();
@@ -603,7 +604,9 @@ export default function NoelExperience({
         chimeRef.current?.preloadFireworkSfx();
       }
       christmasRef.current?.triggerFireworks({
-        daysTogether: daysOverride,
+        daysTogether: payload.days,
+        senderName: payload.senderName ?? null,
+        receiverName: payload.receiverName ?? null,
         onLaunchSound: (kind) => {
           chimeRef.current?.playFireworkLaunch(kind === 'finale');
         },
@@ -630,22 +633,34 @@ export default function NoelExperience({
   );
 
   const handleTriggerFireworks = useCallback(() => {
-    launchFireworksShow(coupleDaysTogether, true);
-  }, [coupleDaysTogether, launchFireworksShow]);
+    launchFireworksShow(
+      {
+        days: coupleDaysTogether,
+        senderName: coupleRoom?.senderName ?? null,
+        receiverName: coupleRoom?.receiverName ?? null,
+      },
+      true
+    );
+  }, [
+    coupleDaysTogether,
+    coupleRoom?.receiverName,
+    coupleRoom?.senderName,
+    launchFireworksShow,
+  ]);
 
   const handleTestFireworksLaunch = useCallback(
-    (days: number | null) => {
-      launchFireworksShow(days, false);
+    (payload: FireworksPreviewPayload) => {
+      launchFireworksShow(payload, false);
     },
     [launchFireworksShow]
   );
 
   const handlePreviewFireworksFromCoupleModal = useCallback(
-    (days: number | null) => {
+    (payload: FireworksPreviewPayload) => {
       if (fireworksRunning) return;
       restoreCoupleModalAfterFireworksRef.current = true;
       setHideCoupleModalForFireworks(true);
-      launchFireworksShow(days, false);
+      launchFireworksShow(payload, false);
     },
     [fireworksRunning, launchFireworksShow]
   );
@@ -916,6 +931,7 @@ export default function NoelExperience({
             <button
               className="btn glass"
               type="button"
+              data-tour="test-fireworks"
               disabled={fireworksRunning}
               title={HUD_LABELS.testFireworksTooltip}
               onClick={() => {
@@ -1056,6 +1072,8 @@ export default function NoelExperience({
       {showFireworksTest && (
         <FireworksTestModal
           defaultDays={coupleDaysTogether}
+          defaultSenderName={coupleRoom?.senderName ?? ''}
+          defaultReceiverName={coupleRoom?.receiverName ?? ''}
           onClose={() => setShowFireworksTest(false)}
           onLaunch={handleTestFireworksLaunch}
         />

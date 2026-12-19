@@ -909,11 +909,17 @@ export function WishComposerModal({
 /* ============================================================================
  * 2. Create Private Couple Room Modal (/c/[slug]) + QR Share Screen
  * ========================================================================== */
+export interface FireworksPreviewPayload {
+  days: number | null;
+  senderName?: string | null;
+  receiverName?: string | null;
+}
+
 interface CoupleCreatorModalProps {
   supabaseConfigured: boolean;
   hidden?: boolean;
   fireworksRunning?: boolean;
-  onPreviewFireworks?: (days: number | null) => void;
+  onPreviewFireworks?: (payload: FireworksPreviewPayload) => void;
   onClose: () => void;
 }
 
@@ -1616,7 +1622,13 @@ export function CoupleCreatorModal({
                             )
                           : MODAL_LABELS.coupleCreator.previewFireworksNoDateTooltip
                       }
-                      onClick={() => onPreviewFireworks(previewDaysTogether)}
+                      onClick={() =>
+                        onPreviewFireworks({
+                          days: previewDaysTogether,
+                          senderName: senderName.trim() || null,
+                          receiverName: receiverName.trim() || null,
+                        })
+                      }
                     >
                       <span aria-hidden="true">🎆</span>
                       <span>
@@ -2029,7 +2041,11 @@ export function CoupleCreatorModal({
               onPreviewFireworks
                 ? () => {
                     setShowDraftPreview(false);
-                    onPreviewFireworks(previewDaysTogether);
+                    onPreviewFireworks({
+                      days: previewDaysTogether,
+                      senderName: senderName.trim() || null,
+                      receiverName: receiverName.trim() || null,
+                    });
                   }
                 : undefined
             }
@@ -3010,17 +3026,25 @@ const FIREWORKS_TEST_PRESETS = [100, 365, 500, 1000] as const;
 
 interface FireworksTestModalProps {
   defaultDays?: number | null;
+  defaultSenderName?: string;
+  defaultReceiverName?: string;
   onClose: () => void;
-  onLaunch: (days: number | null) => void;
+  onLaunch: (payload: FireworksPreviewPayload) => void;
 }
 
 export function FireworksTestModal({
   defaultDays = null,
+  defaultSenderName = '',
+  defaultReceiverName = '',
   onClose,
   onLaunch,
 }: FireworksTestModalProps) {
   const [daysInput, setDaysInput] = useState<string>(() =>
     defaultDays && defaultDays > 0 ? String(defaultDays) : '365'
+  );
+  const [senderNameInput, setSenderNameInput] = useState(defaultSenderName);
+  const [receiverNameInput, setReceiverNameInput] = useState(
+    defaultReceiverName
   );
   const [anniversaryDate, setAnniversaryDate] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -3036,9 +3060,16 @@ export function FireworksTestModal({
 
   function handleSubmit(e: FormEvent): void {
     e.preventDefault();
+    const cleanSender = senderNameInput.trim() || null;
+    const cleanReceiver = receiverNameInput.trim() || null;
+
     if (trimmed === '') {
       setError('');
-      onLaunch(null);
+      onLaunch({
+        days: null,
+        senderName: cleanSender,
+        receiverName: cleanReceiver,
+      });
       onClose();
       return;
     }
@@ -3057,7 +3088,11 @@ export function FireworksTestModal({
     }
 
     setError('');
-    onLaunch(parsedPreview);
+    onLaunch({
+      days: parsedPreview,
+      senderName: cleanSender,
+      receiverName: cleanReceiver,
+    });
     onClose();
   }
 
@@ -3132,7 +3167,7 @@ export function FireworksTestModal({
                     setError('');
                   }}
                 >
-                  ✨ Chữ NOEL
+                  🎄 Chúc Giáng Sinh
                 </button>
               </div>
             </div>
@@ -3174,16 +3209,56 @@ export function FireworksTestModal({
               </div>
             </div>
 
+            <div className="form-row-2">
+              <label className="field">
+                <span>{MODAL_LABELS.fireworksTest.senderNameLabel}</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder={MODAL_LABELS.fireworksTest.senderNamePlaceholder}
+                  value={senderNameInput}
+                  onChange={(e) => setSenderNameInput(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>{MODAL_LABELS.fireworksTest.receiverNameLabel}</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder={
+                    MODAL_LABELS.fireworksTest.receiverNamePlaceholder
+                  }
+                  value={receiverNameInput}
+                  onChange={(e) => setReceiverNameInput(e.target.value)}
+                />
+              </label>
+            </div>
+
             <div className="modal-notice">
               <span>
-                💖 Trái tim trên bầu trời sẽ hiện:{' '}
-                <strong>
-                  {trimmed === ''
-                    ? 'NOEL'
-                    : parsedPreview && !Number.isNaN(parsedPreview)
-                      ? `${parsedPreview}`
-                      : '—'}
-                </strong>
+                {trimmed === '' ? (
+                  <>
+                    🎄 Pháo hoa trên bầu trời sẽ vẽ:{' '}
+                    <strong>Vòng nguyệt quế chúc Giáng Sinh</strong>
+                  </>
+                ) : (
+                  <>
+                    💖 Pháo hoa trên bầu trời sẽ vẽ:{' '}
+                    <strong>
+                      {parsedPreview && !Number.isNaN(parsedPreview)
+                        ? `Trái tim ${parsedPreview} ngày`
+                        : '—'}
+                    </strong>
+                  </>
+                )}
+                {(senderNameInput.trim() || receiverNameInput.trim()) && (
+                  <>
+                    {' '}
+                    • Tên trên/dưới:{' '}
+                    <strong>{senderNameInput.trim() || '—'}</strong> /{' '}
+                    <strong>{receiverNameInput.trim() || '—'}</strong>
+                  </>
+                )}
               </span>
               <br />
               <span>{MODAL_LABELS.fireworksTest.note}</span>

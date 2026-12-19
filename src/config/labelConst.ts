@@ -116,10 +116,10 @@ export const HUD_LABELS = {
   /** Nút mở lại hướng dẫn từng bước trong menu Tiện ích */
   openGuide: 'Hướng dẫn',
   openGuideTooltip: 'Xem lại hướng dẫn sử dụng từng bước',
-  /** Nút mở modal test thử màn bắn pháo hoa 10 màu & trái tim */
+  /** Nút mở modal test thử màn bắn pháo hoa 10 màu (trái tim hoặc vòng chúc Giáng Sinh) */
   testFireworks: 'Thử bắn pháo hoa',
   testFireworksTooltip:
-    'Nhập số ngày yêu nhau để xem trước màn pháo hoa 10 màu & trái tim 3D',
+    'Xem trước màn pháo hoa 10 màu 3D: trái tim số ngày yêu nhau hoặc vòng nguyệt quế chúc Giáng Sinh',
 } as const;
 
 /* ============================================================================
@@ -184,11 +184,11 @@ export const MODAL_LABELS = {
     previewFireworksWithDaysTooltip: (days: number) =>
       `Tạm ẩn modal để xem trước pháo hoa 10 màu & trái tim ${days} ngày (tự mở lại khi xong/dừng)`,
     previewFireworksNoDateTooltip:
-      'Tạm ẩn modal để xem trước pháo hoa 10 màu & trái tim chữ NOEL (chọn ngày để bắn theo số ngày)',
+      'Tạm ẩn modal để xem trước pháo hoa 10 màu & vòng nguyệt quế chúc Giáng Sinh (chọn ngày để bắn trái tim tình yêu)',
     anniversaryFireworksHintWithDays: (days: number) =>
-      `🎆 Pháo hoa trái tim sẽ bắn số ${days} (nếu bỏ trống ngày sẽ bắn chữ NOEL).`,
+      `🎆 Có ngày quen nhau: pháo hoa sẽ vẽ trái tim tình yêu số ${days} kèm tên 2 bạn phát sáng trên/dưới (bỏ trống ngày sẽ vẽ vòng chúc Noel).`,
     anniversaryFireworksHintEmpty:
-      '🎆 Nếu không nhập ngày, pháo hoa trái tim sẽ mặc định bắn chữ NOEL.',
+      '🎄 Không chọn ngày quen nhau: pháo hoa sẽ vẽ vòng nguyệt quế chúc Giáng Sinh (Merry Christmas) kèm tên 2 bạn phát sáng trên/dưới.',
   },
 
   /** Modal đọc bức thư / điều ước */
@@ -243,17 +243,21 @@ export const MODAL_LABELS = {
     confirmBtn: '✓ Xác nhận',
   },
 
-  /** Modal thử bắn pháo hoa 10 màu & trái tim với số ngày tuỳ chọn */
+  /** Modal thử bắn pháo hoa 10 màu: trái tim (có ngày) hoặc vòng chúc Noel (bỏ trống) */
   fireworksTest: {
     title: '🎆 Thử bắn pháo hoa đêm Noel',
     subtitle:
-      'Nhập số ngày yêu nhau (hoặc chọn ngày kỷ niệm) để xem trước màn pháo hoa 10 màu & vẽ trái tim 3D trên bầu trời.',
-    daysLabel: '❤️ Số ngày yêu nhau hiển thị trong trái tim',
-    daysPlaceholder: 'VD: 365 (để trống để bắn chữ NOEL)',
+      'Nhập số ngày yêu nhau để vẽ pháo hoa trái tim tình yêu, hoặc bỏ trống để vẽ vòng nguyệt quế chúc Giáng Sinh 3D.',
+    daysLabel: '❤️ Số ngày yêu nhau (để trống nếu muốn vẽ chúc Noel)',
+    daysPlaceholder: 'VD: 365 (để trống để vẽ vòng chúc Noel)',
+    senderNameLabel: '✨ Tên phía trên (tuỳ chọn)',
+    senderNamePlaceholder: 'VD: Minh',
+    receiverNameLabel: '🎄 Tên phía dưới (tuỳ chọn)',
+    receiverNamePlaceholder: 'VD: Thảo',
     calendarHintLabel: 'Hoặc chọn ngày bắt đầu yêu để tự tính số ngày',
     calendarPlaceholder: 'Chọn ngày kỷ niệm từ lịch...',
     submitBtn: '🎆 Bắn pháo hoa ngay',
-    note: 'Màn bắn thử sẽ phát 10 quả pháo hoa 10 màu rồi vẽ trái tim bao quanh con số bạn nhập. Bạn có thể bấm nút "⏹ Dừng pháo hoa" bất cứ lúc nào.',
+    note: 'Màn bắn thử sẽ phát 10 quả pháo hoa 10 màu rồi vẽ trái tim (nếu nhập số ngày) hoặc vòng nguyệt quế chúc Giáng Sinh (nếu bỏ trống), kèm tên phát sáng trên/dưới nếu có. Bạn có thể bấm "⏹ Dừng pháo hoa" bất cứ lúc nào.',
   },
 
   /** Modal quản trị trên màn hình /ad/giang */
@@ -389,7 +393,7 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '💌 Tạo link cặp đôi riêng tư',
       description:
-        'Tạo một phòng Giáng Sinh bí mật gửi người thương kèm lời chúc viết tay, tối đa 10 ảnh kỷ niệm (có ý nghĩa riêng), nhạc MP3 tự chọn, giọng nói và ngày bắt đầu yêu nhau.',
+        'Tạo phòng Giáng Sinh bí mật gửi người thương hoặc bạn bè kèm bức thư viết tay, tối đa 10 ảnh kỷ niệm (có ý nghĩa riêng), nhạc MP3, giọng nói và pháo hoa 3D (trái tim tình yêu nếu chọn ngày quen nhau, hoặc vòng nguyệt quế chúc Giáng Sinh nếu bỏ trống).',
       targetSelector: '[data-tour="couple-create"]',
       requiresMenuOpen: true,
       side: 'left' as const,
@@ -407,8 +411,17 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '🖼️ Show hết 10 ảnh & Treo lại cây thông',
       description:
-        'Bấm "Show hết ảnh" để dàn toàn bộ 10 khung ảnh ra trước màn hình, "Treo lại cây thông" để thu về, hoặc bấm "❓ Hướng dẫn" để xem lại bất cứ lúc nào.',
+        'Bấm "Show hết ảnh" để dàn toàn bộ 10 khung ảnh ra trước màn hình và "Treo lại cây thông" để thu gọn về vị trí cũ.',
       targetSelector: '[data-tour="show-all-photos"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🎆 Thử bắn pháo hoa 3D',
+      description:
+        'Bấm "Thử bắn pháo hoa" để xem trước pháo hoa 10 màu: nhập số ngày yêu nhau để vẽ trái tim tình yêu kèm số ngày phát sáng, hoặc bỏ trống để vẽ vòng nguyệt quế chúc Giáng Sinh (Merry Christmas) cùng tên trên/dưới tuỳ chọn!',
+      targetSelector: '[data-tour="test-fireworks"]',
       requiresMenuOpen: true,
       side: 'left' as const,
       align: 'center' as const,
@@ -427,7 +440,7 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '💌 Mở bức thư & 10 ảnh kỷ niệm',
       description:
-        'Nhấn vào đây để xem bút lông ngỗng viết bức thư dành riêng cho bạn, nghe lời chúc giọng nói, ngắm lần lượt 10 kỷ niệm và mở màn pháo hoa số ngày bên nhau trong trái tim!',
+        'Nhấn vào đây để xem bút lông ngỗng viết bức thư dành riêng cho bạn, nghe lời chúc giọng nói, ngắm lần lượt 10 kỷ niệm và mở màn pháo hoa 3D (trái tim số ngày yêu nhau hoặc vòng nguyệt quế chúc Giáng Sinh kèm tên 2 bạn phát sáng)!',
       targetSelector: '[data-tour="open-letter"]',
       requiresMenuOpen: false,
       side: 'top' as const,
@@ -436,7 +449,7 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '☰ Menu Tiện ích góc trên',
       description:
-        'Tất cả điều khiển phụ (dàn ảnh, chia sẻ QR, bật/tắt nhạc, xem lại hướng dẫn) đều nằm gọn tại nút này.',
+        'Tất cả điều khiển phụ (dàn ảnh, chia sẻ QR, thử pháo hoa, bật/tắt nhạc) đều nằm gọn tại nút này.',
       targetSelector: '[data-tour="hud-menu"]',
       requiresMenuOpen: false,
       side: 'left' as const,
@@ -445,8 +458,17 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '🖼️ Dàn hết 10 ảnh & Chia sẻ QR',
       description:
-        'Bấm "Show hết ảnh" để dàn đều cả 10 tấm ảnh kỷ niệm ra màn hình, "Treo lại cây thông" để thu về, hoặc bấm nút "❓ Hướng dẫn" ở góc trên để xem lại bất cứ lúc nào.',
+        'Bấm "Show hết ảnh" để dàn đều cả 10 tấm ảnh kỷ niệm ra màn hình và "Treo lại cây thông" để thu về bất cứ lúc nào.',
       targetSelector: '[data-tour="show-all-photos"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🎆 Thử bắn pháo hoa 3D',
+      description:
+        'Mở "Thử bắn pháo hoa" để bắn lại hoặc thử nghiệm màn pháo hoa trái tim số ngày yêu nhau hay vòng nguyệt quế chúc Giáng Sinh kèm tên phát sáng trên/dưới. Bấm "❓ Hướng dẫn" góc trên để xem lại bất cứ lúc nào!',
+      targetSelector: '[data-tour="test-fireworks"]',
       requiresMenuOpen: true,
       side: 'left' as const,
       align: 'center' as const,
@@ -494,9 +516,9 @@ export const ONBOARDING_TOUR_LABELS = {
   /** Hướng dẫn chi tiết trong Modal Tạo link cặp đôi riêng tư */
   coupleFormSteps: [
     {
-      title: '💑 Nhập tên bạn & người thương',
+      title: '💌 Nhập tên bạn & người nhận',
       description:
-        'Điền tên của bạn và tên người ấy (bắt buộc). Hai tên này sẽ hiện trên lời chào bức thư, huy hiệu đếm ngày yêu nhau và tiêu đề không gian riêng.',
+        'Điền tên của bạn và tên người nhận (bắt buộc). Hai tên này sẽ hiện trên lời chào bức thư, tiêu đề không gian riêng và phát sáng liền nét ở trên/dưới màn pháo hoa 3D.',
       targetSelector: '[data-tour="couple-names"]',
       requiresMenuOpen: false,
       side: 'bottom' as const,
@@ -505,7 +527,7 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '❤️ Tiêu đề & Ngày bắt đầu yêu nhau',
       description:
-        'Đặt tiêu đề phòng riêng và bấm mở lịch chọn ngày bắt đầu yêu nhau (chọn nhanh tháng/năm). Nếu không chọn ngày, màn pháo hoa trái tim sẽ mặc định bắn chữ NOEL. Bấm nút "🎆 Bắn thử" ngay bên cạnh để tạm ẩn form và xem trước pháo hoa 10 màu — xong hoặc dừng sẽ tự mở lại form!',
+        'Đặt tiêu đề phòng riêng và tuỳ chọn ngày bắt đầu yêu nhau (chọn nhanh tháng/năm). Có chọn ngày sẽ bắn pháo hoa trái tim tình yêu kèm số ngày phát sáng liền nét; không chọn ngày sẽ vẽ vòng nguyệt quế chúc Giáng Sinh (Merry Christmas) kèm tên 2 bạn trên/dưới. Bấm "🎆 Bắn thử" bên cạnh để tạm ẩn form và xem trước — xong hoặc dừng sẽ tự mở lại form!',
       targetSelector: '[data-tour="couple-anniversary"]',
       requiresMenuOpen: false,
       side: 'bottom' as const,

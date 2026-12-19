@@ -61,9 +61,9 @@ export function parsePhotoUrls(raw: unknown): CouplePhotoItem[] {
             : 'Kỷ niệm Giáng Sinh',
         aspect:
           typeof e.aspect === 'number' &&
-          Number.isFinite(e.aspect) &&
-          e.aspect > 0.2 &&
-          e.aspect < 4
+            Number.isFinite(e.aspect) &&
+            e.aspect > 0.2 &&
+            e.aspect < 4
             ? e.aspect
             : 0.8,
         ...(caption ? { caption } : {}),

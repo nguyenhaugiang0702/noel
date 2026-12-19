@@ -314,8 +314,8 @@ export async function POST(req: NextRequest) {
       file.type === 'image/png'
         ? 'png'
         : file.type === 'image/webp'
-        ? 'webp'
-        : 'jpg';
+          ? 'webp'
+          : 'jpg';
     const path = `${slug}/${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
@@ -344,9 +344,9 @@ export async function POST(req: NextRequest) {
         `Kỷ niệm #${i + 1}`;
       const aspect =
         typeof meta?.aspect === 'number' &&
-        Number.isFinite(meta.aspect) &&
-        meta.aspect > 0.2 &&
-        meta.aspect < 4
+          Number.isFinite(meta.aspect) &&
+          meta.aspect > 0.2 &&
+          meta.aspect < 4
           ? meta.aspect
           : 0.8;
       const cleanCaption = sanitizeMultilineText(

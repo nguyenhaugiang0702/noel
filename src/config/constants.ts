@@ -217,17 +217,23 @@ export const FIREWORKS_SHOW_CONFIG = {
   finaleHoldSec: 6.2,
   /** Thời gian (giây) số ngày yêu nhau & trái tim tan ra rơi nhẹ và mờ dần */
   finaleDissolveSec: 4.6,
+  /** Độ cao tâm vòng trái tim pháo hoa trên bầu trời (nâng cao để tên dưới không đè ngôi sao ngọn cây) */
+  finaleCenterY: 14.8,
+  /** Khoảng cách Y (world) đặt tên người gửi phát sáng phía trên vòng trái tim */
+  finaleTopNameOffsetY: 4.95,
+  /** Khoảng cách Y (world) đặt tên người nhận phát sáng phía dưới vòng trái tim */
+  finaleBottomNameOffsetY: -5.05,
   /** Thời gian (giây) di chuyển camera xuống gần mặt đất ngước lên bầu trời */
   cameraGlideInSec: 1.75,
-  /** Góc nhìn từ mặt đất ngước lên trời trên Desktop (vẫn thấy trọn cây thông chính) */
+  /** Góc nhìn từ mặt đất ngước lên trời trên Desktop (vẫn thấy trọn cây thông, trái tim & tên trên/dưới) */
   cameraDesktop: {
     position: { x: 0, y: 1.55, z: 19.2 },
-    target: { x: 0, y: 8.6, z: -1.0 },
+    target: { x: 0, y: 9.3, z: -1.0 },
   },
-  /** Góc nhìn từ mặt đất ngước lên trời trên Mobile (vẫn thấy trọn cây thông & trái tim) */
+  /** Góc nhìn từ mặt đất ngước lên trời trên Mobile (vẫn thấy trọn cây thông, trái tim & tên trên/dưới) */
   cameraMobile: {
     position: { x: 0, y: 1.75, z: 25.0 },
-    target: { x: 0, y: 8.8, z: -1.0 },
+    target: { x: 0, y: 9.4, z: -1.0 },
   },
 } as const;
 
