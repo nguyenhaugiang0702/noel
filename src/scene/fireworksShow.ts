@@ -6,8 +6,12 @@ export interface FireworkTriggerOptions {
   daysTogether?: number | null;
   /** Narrow/portrait mobile screen flag to keep bursts nicely framed */
   isMobile?: boolean;
+  /** Optional sound callback right as each rocket launches upward */
+  onLaunchSound?: (kind: 'color' | 'finale') => void;
   /** Optional sound callback on each firework explosion */
   onBurstSound?: (kind: 'color' | 'finale' | 'heartDone') => void;
+  /** Optional callback fired once the fireworks show & camera glide-out fully complete */
+  onFinished?: () => void;
 }
 
 export interface FireworksShowController {
@@ -340,6 +344,7 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
   const queue: QueuedLaunch[] = [];
   const rockets: ActiveRocket[] = [];
   const streaks: StreakParticle[] = [];
+  let launchSoundCb: ((kind: 'color' | 'finale') => void) | undefined;
   let burstSoundCb: ((kind: 'color' | 'finale' | 'heartDone') => void) | undefined;
 
   const finale: HeartFinaleState = {
@@ -585,6 +590,7 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
   function trigger(options?: FireworkTriggerOptions): void {
     const daysTogether = options?.daysTogether ?? null;
     const isMobile = Boolean(options?.isMobile);
+    launchSoundCb = options?.onLaunchSound;
     burstSoundCb = options?.onBurstSound;
 
     // Clear any leftover queued launches so re-triggering starts cleanly
@@ -675,6 +681,7 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
           secondaryHex: item.secondaryHex,
           daysTogether: item.daysTogether,
         });
+        launchSoundCb?.(item.kind);
       }
     }
 

@@ -873,6 +873,9 @@ export function createChristmasScene(
       if (t >= 1) {
         skyCameraState.phase = 'idle';
         restoreNormalCameraBounds();
+        const doneCb = skyCameraState.onFinished;
+        skyCameraState.onFinished = undefined;
+        doneCb?.();
       }
     }
 
@@ -905,6 +908,7 @@ export function createChristmasScene(
     elapsed: 0,
     duration: FIREWORKS_SHOW_CONFIG.cameraGlideInSec as number,
     postIdleSec: 0,
+    onFinished: undefined as (() => void) | undefined,
     fromPos: new THREE.Vector3(),
     toPos: new THREE.Vector3(),
     fromTarget: new THREE.Vector3(),
@@ -991,6 +995,7 @@ export function createChristmasScene(
     skyCameraState.elapsed = 0;
     skyCameraState.duration = FIREWORKS_SHOW_CONFIG.cameraGlideInSec;
     skyCameraState.postIdleSec = 0;
+    skyCameraState.onFinished = options?.onFinished;
     skyCameraState.fromPos.copy(camera.position);
     skyCameraState.fromTarget.copy(controls.target);
     skyCameraState.toPos.set(

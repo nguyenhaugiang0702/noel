@@ -2650,9 +2650,43 @@ body.is-cursor-busy * {
   bottom: calc(22px + env(safe-area-inset-bottom, 0px));
   z-index: 15;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  gap: 10px;
   padding: 0 16px;
   pointer-events: none;
+}
+
+.couple-fireworks-dock-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 120, 0.72);
+  background: linear-gradient(135deg, rgba(16, 26, 54, 0.88), rgba(112, 20, 48, 0.88));
+  color: #fff6db;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    0 0 22px rgba(255, 209, 102, 0.28);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.couple-fireworks-dock-btn:hover {
+  transform: translateY(-2px) scale(1.025);
+  border-color: #ffd166;
+  box-shadow:
+    0 16px 36px rgba(201, 24, 74, 0.45),
+    0 0 30px rgba(255, 209, 102, 0.44);
 }
 
 .couple-open-letter-cta {
@@ -3250,6 +3284,13 @@ body.is-cursor-busy * {
   border-radius: 11px;
   background: rgba(139, 92, 40, 0.12);
   border: 1px solid rgba(139, 92, 40, 0.36);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.letter-voice-strip:hover {
+  background: rgba(139, 92, 40, 0.18);
+  border-color: rgba(139, 92, 40, 0.52);
 }
 
 .letter-voice-play-btn {
@@ -3591,6 +3632,11 @@ body.is-cursor-busy * {
   .couple-open-letter-cta {
     padding: 11px 18px;
     font-size: 0.84rem;
+  }
+
+  .couple-fireworks-dock-btn {
+    padding: 10px 16px;
+    font-size: 0.82rem;
   }
 
   .vintage-letter-topbar {

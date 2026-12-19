@@ -280,6 +280,8 @@ export const COUPLE_EXPERIENCE_LABELS = {
     `❤️ ${senderName} & ${receiverName} • ${days} ngày bên nhau`,
   /** Nút bắn pháo hoa sau khi cây bút viết xong chữ ký cuối thư */
   fireworksBtn: '🎆 Thắp pháo hoa đêm Noel',
+  /** Nút bắn lại pháo hoa hiện trực tiếp ngoài màn hình chính khi đã bắn hoặc đọc rồi */
+  fireworksReplayDockBtn: '🎆 Bắn pháo hoa',
   /** Tiêu đề khối tải nhạc nền riêng trong modal tạo link đôi */
   audioSectionTitle: '🎵 Tải tệp nhạc nền riêng (.mp3 / .m4a, tuỳ chọn)',
   /** Tiêu đề khối ghi âm giọng nói */

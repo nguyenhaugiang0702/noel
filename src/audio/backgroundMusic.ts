@@ -37,13 +37,49 @@ export function createBackgroundMusic(
     Math.min(1, Math.max(0, baseTarget * volumeMultiplier));
   const audio = typeof Audio !== 'undefined' ? new Audio() : null;
 
+  // Web Audio API GainNode enables real volume ducking on iOS Safari & mobile WebViews
+  // where HTMLAudioElement.volume is read-only (fixed at 1.0).
+  let audioCtx: AudioContext | null = null;
+  let sourceNode: MediaElementAudioSourceNode | null = null;
+  let gainNode: GainNode | null = null;
+  let usingWebAudioGain = false;
+
   if (audio) {
+    audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
     audio.volume = 0;
     audio.setAttribute('playsinline', '');
     audio.loop = tracks.length <= 1;
     if (tracks.length > 0) {
       audio.src = tracks[0];
+    }
+  }
+
+  function ensureAudioGraph(): void {
+    if (usingWebAudioGain || !audio || typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      audioCtx = new AudioCtx();
+      sourceNode = audioCtx.createMediaElementSource(audio);
+      gainNode = audioCtx.createGain();
+      gainNode.gain.value = getEffectiveTarget();
+      sourceNode.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      audio.volume = 1;
+      usingWebAudioGain = true;
+    } catch {
+      usingWebAudioGain = false;
+    }
+  }
+
+  function resumeAudioCtx(): void {
+    if (audioCtx && audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {});
     }
   }
 
@@ -68,8 +104,24 @@ export function createBackgroundMusic(
   function fadeToVolume(destVolume: number, durationMs: number): void {
     if (!audio || disposed) return;
     clearFade();
-    const startVolume = audio.volume;
     const clampedDest = Math.min(1, Math.max(0, destVolume));
+
+    if (usingWebAudioGain && gainNode && audioCtx) {
+      resumeAudioCtx();
+      const now = audioCtx.currentTime;
+      const currentGain = Number.isFinite(gainNode.gain.value)
+        ? gainNode.gain.value
+        : clampedDest;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(currentGain, now);
+      gainNode.gain.linearRampToValueAtTime(
+        clampedDest,
+        now + Math.max(0.02, durationMs / 1000)
+      );
+      return;
+    }
+
+    const startVolume = audio.volume;
     const stepMs = 40;
     const totalSteps = Math.max(1, Math.round(durationMs / stepMs));
     let step = 0;
@@ -91,14 +143,31 @@ export function createBackgroundMusic(
   function startFadeIn(): void {
     if (!audio || disposed) return;
     const effective = getEffectiveTarget();
+    if (usingWebAudioGain && gainNode && audioCtx) {
+      resumeAudioCtx();
+      const now = audioCtx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(Math.min(0.02, effective), now);
+      gainNode.gain.linearRampToValueAtTime(
+        effective,
+        now + Math.max(0.05, AUDIO_CONFIG.fadeInDurationMs / 1000)
+      );
+      return;
+    }
     audio.volume = Math.min(0.02, effective);
     fadeToVolume(effective, AUDIO_CONFIG.fadeInDurationMs);
   }
 
   function setVolumeMultiplier(multiplier: number): void {
     volumeMultiplier = Math.min(1, Math.max(0, multiplier));
-    if (audio && !disposed && wantPlaying && !audio.paused) {
-      fadeToVolume(getEffectiveTarget(), 320);
+    if (!audio || disposed) return;
+    if (usingWebAudioGain && gainNode && audioCtx) {
+      resumeAudioCtx();
+      fadeToVolume(getEffectiveTarget(), 260);
+      return;
+    }
+    if (wantPlaying && !audio.paused) {
+      fadeToVolume(getEffectiveTarget(), 260);
     }
   }
 
@@ -119,7 +188,15 @@ export function createBackgroundMusic(
       audio.load();
     }
     try {
-      audio.volume = getEffectiveTarget();
+      ensureAudioGraph();
+      resumeAudioCtx();
+      if (usingWebAudioGain && gainNode && audioCtx) {
+        const now = audioCtx.currentTime;
+        gainNode.gain.cancelScheduledValues(now);
+        gainNode.gain.setValueAtTime(getEffectiveTarget(), now);
+      } else {
+        audio.volume = getEffectiveTarget();
+      }
       await audio.play();
       if (disposed || !wantPlaying) {
         audio.pause();
@@ -160,6 +237,9 @@ export function createBackgroundMusic(
     if (!audio.getAttribute('src')) {
       audio.src = targetTrack;
     }
+
+    ensureAudioGraph();
+    resumeAudioCtx();
 
     try {
       await audio.play();
@@ -243,6 +323,27 @@ export function createBackgroundMusic(
     disposed = true;
     wantPlaying = false;
     clearFade();
+    if (sourceNode) {
+      try {
+        sourceNode.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+      sourceNode = null;
+    }
+    if (gainNode) {
+      try {
+        gainNode.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+      gainNode = null;
+    }
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+    }
+    usingWebAudioGain = false;
     if (!audio) return;
     audio.removeEventListener('ended', handleEnded);
     audio.pause();

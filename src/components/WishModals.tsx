@@ -41,6 +41,7 @@ import {
   type CompressedPhotoResult,
   compressImageFile,
 } from '../lib/imageCompress';
+import { hasReadWish, markWishRead } from '../lib/wishReadProgress';
 import VintageLetterPaper from './VintageLetterReader';
 import PhotoMemorySlideshow from './PhotoMemorySlideshow';
 
@@ -2183,6 +2184,7 @@ interface WishReaderModalProps {
   voiceUrl?: string | null;
   anniversaryText?: string | null;
   isPreview?: boolean;
+  fireworksAlreadyUnlocked?: boolean;
   canDelete?: boolean;
   deletingId?: string | null;
   onDeleteWish?: (id: string) => Promise<void>;
@@ -2200,6 +2202,7 @@ export function WishReaderModal({
   voiceUrl = null,
   anniversaryText = null,
   isPreview = false,
+  fireworksAlreadyUnlocked = false,
   canDelete = false,
   deletingId = null,
   onDeleteWish,
@@ -2218,7 +2221,10 @@ export function WishReaderModal({
   const hasPhotoSlideshow = Boolean(couplePhotos && couplePhotos.length > 0);
   const photoCount = couplePhotos?.length ?? 0;
 
-  // 3-act sequence: 1) Letter writes -> 2) Photos 1..N play sequentially -> 3) Fireworks button appears
+  // 3-act sequence: 1) Letter writes -> 2) Photos 1..N play sequentially -> 3) Fireworks button appears.
+  // If this wish was already read OR fireworks were already fired in this room (saved locally),
+  // show the fireworks button immediately on reopen without making the user wait again.
+  const [alreadyRead, setAlreadyRead] = useState(false);
   const [letterDone, setLetterDone] = useState(false);
   const [letterSkipped, setLetterSkipped] = useState(false);
   const [photosStarted, setPhotosStarted] = useState(false);
@@ -2226,26 +2232,32 @@ export function WishReaderModal({
   const [slideIndex, setSlideIndex] = useState(0);
   const [mobileView, setMobileView] = useState<'letter' | 'photos'>('letter');
 
-  // Reset full sequence when switching to another wish
+  // Reset sequence & hydrate local read status when switching to another wish
   useEffect(() => {
+    const readBefore = !isPreview && hasReadWish(wishId);
+    const unlockedBefore = !isPreview && (readBefore || fireworksAlreadyUnlocked);
+    setAlreadyRead(readBefore);
     setLetterDone(false);
     setLetterSkipped(false);
-    setPhotosStarted(false);
+    setPhotosStarted(unlockedBefore && hasPhotoSlideshow);
     setPhotosCompleted(false);
     setSlideIndex(0);
     setMobileView('letter');
-  }, [wishId]);
+  }, [wishId, isPreview, fireworksAlreadyUnlocked, hasPhotoSlideshow]);
 
   const handleWritingCompleteChange = useCallback(
     (done: boolean, meta?: { skipped: boolean }) => {
       if (done) {
         setLetterDone(true);
+        if (!isPreview && wishId) {
+          markWishRead(wishId);
+        }
         if (meta?.skipped) {
           setLetterSkipped(true);
         }
       }
     },
-    []
+    [isPreview, wishId]
   );
 
   const handleSlideChange = useCallback((idx: number) => {
@@ -2254,7 +2266,10 @@ export function WishReaderModal({
 
   const handleAllPhotosPresented = useCallback(() => {
     setPhotosCompleted(true);
-  }, []);
+    if (!isPreview && wishId) {
+      markWishRead(wishId);
+    }
+  }, [isPreview, wishId]);
 
   const startPhotoAct = useCallback((switchMobileTab = true) => {
     setPhotosStarted(true);
@@ -2296,8 +2311,10 @@ export function WishReaderModal({
   const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
   const showDeleteBtn = Boolean(canDelete && onDeleteWish && !isPreview);
   const hasFireworksAction = Boolean(onTriggerFireworks && !isPreview);
+  const unlockedEarly = !isPreview && (alreadyRead || fireworksAlreadyUnlocked);
   const showFireworksBtn = Boolean(
-    hasFireworksAction && letterDone && (!hasPhotoSlideshow || photosCompleted)
+    hasFireworksAction &&
+      (unlockedEarly || (letterDone && (!hasPhotoSlideshow || photosCompleted)))
   );
   const showSequenceStatus = hasFireworksAction || hasPhotoSlideshow;
   const showFooter =
@@ -2499,6 +2516,9 @@ export function WishReaderModal({
                   type="button"
                   className="btn btn-rose btn-sm fireworks-cta-btn"
                   onClick={() => {
+                    if (!isPreview && wishId) {
+                      markWishRead(wishId);
+                    }
                     onClose();
                     onTriggerFireworks();
                   }}

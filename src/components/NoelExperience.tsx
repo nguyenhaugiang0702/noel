@@ -38,6 +38,12 @@ import {
   type WishItem,
 } from '../lib/wishTypes';
 import {
+  hasFiredFireworksForRoom,
+  hasReadWish,
+  markFireworksFiredForRoom,
+  markWishRead,
+} from '../lib/wishReadProgress';
+import {
   type AdminDeleteScope,
   AdminWishesModal,
   CoupleCreatorModal,
@@ -114,6 +120,21 @@ export default function NoelExperience({
   const [showAdminManager, setShowAdminManager] = useState(false);
   const [deletingWishId, setDeletingWishId] = useState<string | null>(null);
   const [readingWishId, setReadingWishId] = useState<string | null>(null);
+  const [hasFiredFireworks, setHasFiredFireworks] = useState(false);
+  const [hasReadPrimaryWish, setHasReadPrimaryWish] = useState(false);
+  const [fireworksRunning, setFireworksRunning] = useState(false);
+
+  // Hydrate local fireworks & read-wish flags on client mount or when room/wishes update
+  useEffect(() => {
+    if (!roomSlug) {
+      setHasFiredFireworks(false);
+      setHasReadPrimaryWish(false);
+      return;
+    }
+    setHasFiredFireworks(hasFiredFireworksForRoom(roomSlug));
+    const firstId = wishes[0]?.id;
+    setHasReadPrimaryWish(Boolean(firstId && hasReadWish(firstId)));
+  }, [roomSlug, wishes, readingWishId]);
 
   const applyUnlockedRoomData = useCallback(
     (room: CoupleRoomSummary, roomWishes: WishItem[]) => {
@@ -500,6 +521,7 @@ export default function NoelExperience({
   );
 
   const handleTriggerFireworks = useCallback(() => {
+    if (fireworksRunning) return;
     // Return any spread gallery photos back onto the tree so the sky stays unobstructed
     photoMgrRef.current?.closeZoomedPhoto();
     if (photoLayoutModeRef.current === 'GALLERY') {
@@ -507,20 +529,42 @@ export default function NoelExperience({
       setPhotoLayoutMode('NORMAL');
     }
     setMobileMenuOpen(false);
-    chimeRef.current?.playWishLaunch();
+    if (roomSlug) {
+      markFireworksFiredForRoom(roomSlug);
+      setHasFiredFireworks(true);
+    }
+    if (wishes[0]?.id) {
+      markWishRead(wishes[0].id);
+      setHasReadPrimaryWish(true);
+    }
+    setFireworksRunning(true);
+    if (!userMutedRef.current) {
+      chimeRef.current?.setEnabled(true, false);
+      // Gently lower BGM slightly during fireworks so launch whistles & booms pop clearly
+      bgmRef.current?.setVolumeMultiplier(0.55);
+    } else {
+      chimeRef.current?.preloadFireworkSfx();
+    }
     christmasRef.current?.triggerFireworks({
       daysTogether: coupleDaysTogether,
+      onLaunchSound: (kind) => {
+        chimeRef.current?.playFireworkLaunch(kind === 'finale');
+      },
       onBurstSound: (kind) => {
         if (kind === 'finale') {
           chimeRef.current?.playFireworkFinale();
         } else if (kind === 'heartDone') {
-          chimeRef.current?.playWishOpen();
+          chimeRef.current?.playFireworkHeartFlare();
         } else {
           chimeRef.current?.playFireworkPop();
         }
       },
+      onFinished: () => {
+        setFireworksRunning(false);
+        bgmRef.current?.setVolumeMultiplier(1);
+      },
     });
-  }, [coupleDaysTogether]);
+  }, [coupleDaysTogether, fireworksRunning, roomSlug, wishes]);
 
   const coupleAnniversaryText = useMemo(() => {
     if (!coupleRoom || coupleDaysTogether === null) return null;
@@ -790,7 +834,8 @@ export default function NoelExperience({
         !roomError &&
         !showSoundOverlay &&
         !readingWishId &&
-        !showRoomShare && (
+        !showRoomShare &&
+        !fireworksRunning && (
           <>
             {coupleAnniversaryText && photoLayoutMode !== 'GALLERY' && (
               <div className="couple-anniversary-floating glass">
@@ -819,6 +864,18 @@ export default function NoelExperience({
                     )}
                   </span>
                 </button>
+
+                {(hasFiredFireworks || hasReadPrimaryWish) && (
+                  <button
+                    type="button"
+                    className="couple-fireworks-dock-btn"
+                    onClick={handleTriggerFireworks}
+                  >
+                    <span>
+                      {COUPLE_EXPERIENCE_LABELS.fireworksReplayDockBtn}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </>
@@ -861,6 +918,7 @@ export default function NoelExperience({
           couplePhotos={isCoupleRoom ? coupleRoom?.photoUrls : undefined}
           voiceUrl={isCoupleRoom ? coupleRoom?.voiceUrl : null}
           anniversaryText={isCoupleRoom ? coupleAnniversaryText : null}
+          fireworksAlreadyUnlocked={isCoupleRoom && hasFiredFireworks}
           canDelete={isAdmin}
           deletingId={deletingWishId}
           onDeleteWish={handleAdminDeleteWish}

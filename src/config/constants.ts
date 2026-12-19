@@ -114,6 +114,21 @@ export const AUDIO_CONFIG = {
   fadeInDurationMs: 600,
   /** Thời gian hiệu ứng mờ dần (ms) khi đóng lớp phủ mở màn */
   overlayFadeOutMs: 360,
+  /** Đường dẫn các file âm thanh pháo hoa thật đã cắt riêng tiếng phóng lên & tiếng nổ */
+  fireworkSfx: {
+    launches: ['/sfx/firework-launch.mp3?v=2', '/sfx/firework-launch-2.mp3?v=2'],
+    explosions: [
+      '/sfx/firework-explode-1.mp3?v=2',
+      '/sfx/firework-explode-2.mp3?v=2',
+    ],
+    finale: '/sfx/firework-finale.mp3?v=2',
+    /** Âm lượng tiếng phóng tên lửa pháo hoa (0..1) */
+    launchVolume: 0.65,
+    /** Âm lượng tiếng nổ pháo hoa màu (0..1) */
+    explodeVolume: 0.85,
+    /** Âm lượng tiếng nổ màn kết số ngày yêu nhau & trái tim (0..1) */
+    finaleVolume: 0.96,
+  },
 } as const;
 
 /* ============================================================================

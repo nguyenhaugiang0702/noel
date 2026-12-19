@@ -265,7 +265,11 @@ export default function VintageLetterPaper({
     if (!audio) return;
     if (voicePlaying) {
       audio.pause();
+      onVoicePlayStateChange?.(false);
     } else {
+      // Duck BGM synchronously inside the tap gesture so iOS Safari / mobile WebViews
+      // resume AudioContext & lower BGM immediately before voice audio starts
+      onVoicePlayStateChange?.(true);
       void audio.play().catch(() => {
         setVoicePlaying(false);
         onVoicePlayStateChange?.(false);
@@ -546,12 +550,30 @@ export default function VintageLetterPaper({
       {voiceUrl && (
         <div
           className={`letter-voice-strip ${voicePlaying ? 'is-playing' : ''}`}
-          onClick={(e) => e.stopPropagation()}
+          role="button"
+          tabIndex={0}
+          aria-label={
+            voicePlaying
+              ? 'Tạm dừng lời nhắn giọng nói'
+              : 'Phát lời nhắn giọng nói'
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleVoicePlayback();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleVoicePlayback();
+            }
+          }}
         >
           <audio
             ref={voiceAudioRef}
             src={voiceUrl}
             preload="metadata"
+            playsInline
             onPlay={() => {
               setVoicePlaying(true);
               onVoicePlayStateChange?.(true);
@@ -577,7 +599,10 @@ export default function VintageLetterPaper({
             type="button"
             className="letter-voice-play-btn"
             aria-label={voicePlaying ? 'Tạm dừng lời nhắn giọng nói' : 'Phát lời nhắn giọng nói'}
-            onClick={toggleVoicePlayback}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleVoicePlayback();
+            }}
           >
             {voicePlaying ? '⏸' : '▶'}
           </button>
