@@ -720,17 +720,17 @@ export function createPhotoFrameManager(
       ? total <= 2
         ? total
         : total <= 6
-          ? 2
-          : 3
+        ? 2
+        : 3
       : isCompactSquare
-        ? total <= 4
-          ? 2
-          : total <= 9
-            ? 3
-            : 4
-        : total <= 4
-          ? total
-          : Math.ceil(total / 2);
+      ? total <= 4
+        ? 2
+        : total <= 9
+        ? 3
+        : 4
+      : total <= 4
+      ? total
+      : Math.ceil(total / 2);
     const rows = Math.ceil(total / Math.max(1, cols));
 
     const galleryDist = PHOTO_FRAME_CONFIG.galleryDistance;
@@ -831,8 +831,8 @@ export function createPhotoFrameManager(
         i === zoomedIndex || baseMode === 'GALLERY'
           ? 0.22
           : isHighlighted
-            ? 0.42 + Math.sin(elapsed * 4) * 0.14
-            : 0.16;
+          ? 0.42 + Math.sin(elapsed * 4) * 0.14
+          : 0.16;
       frame.outerMat.emissiveIntensity = THREE.MathUtils.lerp(
         frame.outerMat.emissiveIntensity,
         targetEmissive,
