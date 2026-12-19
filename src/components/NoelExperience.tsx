@@ -706,14 +706,22 @@ export default function NoelExperience({
 
       {roomError && (
         <div className="modal-backdrop lock-backdrop">
-          <div className="modal-card lock-card glass" role="dialog">
-            <div className="lock-icon">🎄</div>
-            <h2>{MODAL_LABELS.roomError.title}</h2>
-            <p className="modal-subtitle">{roomError}</p>
-            <div className="modal-actions" style={{ justifyContent: 'center' }}>
-              <Link href="/" className="btn btn-gold">
-                {COMMON_LABELS.backToPublicTree}
-              </Link>
+          <div className="modal-card lock-card glass" role="dialog" aria-modal="true">
+            <div className="modal-header lock-header">
+              <div className="lock-header-inner">
+                <div className="lock-icon">🎄</div>
+                <h2>{MODAL_LABELS.roomError.title}</h2>
+              </div>
+            </div>
+            <div className="modal-body lock-body">
+              <p className="modal-subtitle">{roomError}</p>
+            </div>
+            <div className="modal-footer lock-footer">
+              <div className="modal-actions modal-actions-center">
+                <Link href="/" className="btn btn-gold">
+                  {COMMON_LABELS.backToPublicTree}
+                </Link>
+              </div>
             </div>
           </div>
         </div>

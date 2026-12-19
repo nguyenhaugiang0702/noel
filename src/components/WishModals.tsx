@@ -115,7 +115,7 @@ function AutoGrowTextarea({
   const syncHeight = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
-    const scrollParent = el.closest('.modal-card');
+    const scrollParent = el.closest('.modal-body') ?? el.closest('.modal-card');
     const prevScrollTop = scrollParent ? scrollParent.scrollTop : 0;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
@@ -257,71 +257,73 @@ function UnlockDateTimeModal({
           </button>
         </div>
 
-        <div className="noel-calendar-preview">
-          <span>📅</span>
-          <strong>{formatDateTimeDisplay(draft)}</strong>
-        </div>
-
-        <div className="noel-calendar-inline-wrap">
-          <DatePicker
-            inline
-            locale="vi"
-            selected={draft}
-            onChange={handleDaySelect}
-            minDate={minDate}
-            disabledKeyboardNavigation
-            calendarClassName="noel-datepicker-calendar"
-          />
-        </div>
-
-        <div className="noel-time-picker-row">
-          <span className="noel-time-label">🕒 Giờ mở:</span>
-          <div className="noel-time-selects">
-            <select
-              className="noel-time-select"
-              aria-label="Chọn giờ"
-              value={draft.getHours()}
-              onChange={(e) => handleHourChange(Number(e.target.value))}
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option
-                  key={h}
-                  value={h}
-                  disabled={isToday && h < currentHour}
-                >
-                  {String(h).padStart(2, '0')} giờ
-                </option>
-              ))}
-            </select>
-            <span className="noel-time-colon">:</span>
-            <select
-              className="noel-time-select"
-              aria-label="Chọn phút"
-              value={draft.getMinutes()}
-              onChange={(e) => handleMinuteChange(Number(e.target.value))}
-            >
-              {Array.from({ length: 60 }, (_, m) => (
-                <option
-                  key={m}
-                  value={m}
-                  disabled={
-                    isToday &&
-                    draft.getHours() === currentHour &&
-                    m <= currentMinute
-                  }
-                >
-                  {String(m).padStart(2, '0')} phút
-                </option>
-              ))}
-            </select>
+        <div className="modal-body noel-calendar-body">
+          <div className="noel-calendar-preview">
+            <span>📅</span>
+            <strong>{formatDateTimeDisplay(draft)}</strong>
           </div>
-          <button
-            type="button"
-            className="btn glass btn-sm"
-            onClick={() => setDraft(getDefaultUnlockDate())}
-          >
-            +2h
-          </button>
+
+          <div className="noel-calendar-inline-wrap">
+            <DatePicker
+              inline
+              locale="vi"
+              selected={draft}
+              onChange={handleDaySelect}
+              minDate={minDate}
+              disabledKeyboardNavigation
+              calendarClassName="noel-datepicker-calendar"
+            />
+          </div>
+
+          <div className="noel-time-picker-row">
+            <span className="noel-time-label">🕒 Giờ mở:</span>
+            <div className="noel-time-selects">
+              <select
+                className="noel-time-select"
+                aria-label="Chọn giờ"
+                value={draft.getHours()}
+                onChange={(e) => handleHourChange(Number(e.target.value))}
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option
+                    key={h}
+                    value={h}
+                    disabled={isToday && h < currentHour}
+                  >
+                    {String(h).padStart(2, '0')} giờ
+                  </option>
+                ))}
+              </select>
+              <span className="noel-time-colon">:</span>
+              <select
+                className="noel-time-select"
+                aria-label="Chọn phút"
+                value={draft.getMinutes()}
+                onChange={(e) => handleMinuteChange(Number(e.target.value))}
+              >
+                {Array.from({ length: 60 }, (_, m) => (
+                  <option
+                    key={m}
+                    value={m}
+                    disabled={
+                      isToday &&
+                      draft.getHours() === currentHour &&
+                      m <= currentMinute
+                    }
+                  >
+                    {String(m).padStart(2, '0')} phút
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              className="btn glass btn-sm"
+              onClick={() => setDraft(getDefaultUnlockDate())}
+            >
+              +2h
+            </button>
+          </div>
         </div>
 
         <div className="photo-lightbox-footer">
@@ -628,81 +630,85 @@ export function WishComposerModal({
           </button>
         </div>
 
-        {!supabaseConfigured && (
-          <div className="modal-notice">
-            ℹ️ Chưa điền khóa Supabase trong <code>.env.local</code> — điều ước
-            sẽ hiển thị thử trực tiếp trong cảnh 3D (chưa lưu DB).
-          </div>
-        )}
-
         <form className="modal-form" onSubmit={handleSubmit}>
-          <fieldset className="modal-fieldset" disabled={submitting}>
-            <div className="form-row-2">
+          <div className="modal-body">
+            {!supabaseConfigured && (
+              <div className="modal-notice">
+                ℹ️ Chưa điền khóa Supabase trong <code>.env.local</code> — điều ước
+                sẽ hiển thị thử trực tiếp trong cảnh 3D (chưa lưu DB).
+              </div>
+            )}
+
+            <fieldset className="modal-fieldset" disabled={submitting}>
+              <div className="form-row-2">
+                <label className="field">
+                  <span>Từ bạn *</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="VD: Minh"
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    required
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Gửi đến (tuỳ chọn)</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    placeholder="VD: Lan ❤️"
+                    value={recipientName}
+                    onChange={(e) => setRecipientName(e.target.value)}
+                  />
+                </label>
+              </div>
+
               <label className="field">
-                <span>Từ bạn *</span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  placeholder="VD: Minh"
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
+                <span>
+                  Lời chúc / Điều ước * ({message.length}/
+                  {WISH_TEXT_LIMITS.publicMessageMax})
+                </span>
+                <AutoGrowTextarea
+                  rows={3}
+                  maxLength={WISH_TEXT_LIMITS.publicMessageMax}
+                  placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
                   required
                 />
               </label>
 
-              <label className="field">
-                <span>Gửi đến (tuỳ chọn)</span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  placeholder="VD: Lan ❤️"
-                  value={recipientName}
-                  onChange={(e) => setRecipientName(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <label className="field">
-              <span>
-                Lời chúc / Điều ước * ({message.length}/
-                {WISH_TEXT_LIMITS.publicMessageMax})
-              </span>
-              <AutoGrowTextarea
-                rows={3}
-                maxLength={WISH_TEXT_LIMITS.publicMessageMax}
-                placeholder="Viết điều ước Giáng Sinh ngọt ngào của bạn..."
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                required
-              />
-            </label>
-
-            <div className="field">
-              <span>Chọn màu ngôi sao phát sáng</span>
-              <div className="color-picker-row">
-                {STAR_COLOR_LIST.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
-                    onClick={() => setStarColor(c.id)}
-                    title={c.label}
-                  >
-                    <span
-                      className="color-dot"
-                      style={{
-                        background: c.hex,
-                        boxShadow: `0 0 12px ${c.glowHex}`,
-                      }}
-                    />
-                    <span>{c.label}</span>
-                  </button>
-                ))}
+              <div className="field">
+                <span>Chọn màu ngôi sao phát sáng</span>
+                <div className="color-picker-row">
+                  {STAR_COLOR_LIST.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`color-chip ${starColor === c.id ? 'selected' : ''}`}
+                      onClick={() => setStarColor(c.id)}
+                      title={c.label}
+                    >
+                      <span
+                        className="color-dot"
+                        style={{
+                          background: c.hex,
+                          boxShadow: `0 0 12px ${c.glowHex}`,
+                        }}
+                      />
+                      <span>{c.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {error && <p className="form-error">{error}</p>}
+              {error && <p className="form-error">{error}</p>}
+            </fieldset>
+          </div>
 
+          <div className="modal-footer">
             <div className="modal-actions">
               <button
                 type="button"
@@ -727,7 +733,7 @@ export function WishComposerModal({
                 )}
               </button>
             </div>
-          </fieldset>
+          </div>
         </form>
       </div>
       {submitting && (
@@ -992,69 +998,76 @@ export function CoupleCreatorModal({
         </div>
 
         {createdSlug ? (
-          <div className="share-success-box">
-            <div className="share-pair-badge">
-              ❤️ {senderName.trim()} &amp; {receiverName.trim()}
-            </div>
+          <>
+            <div className="modal-body">
+              <div className="share-success-box">
+                <div className="share-pair-badge">
+                  ❤️ {senderName.trim()} &amp; {receiverName.trim()}
+                </div>
 
-            {qrDataUrl && (
-              <div className="qr-frame">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
-                <button
-                  type="button"
-                  className="btn glass btn-sm"
-                  onClick={handleDownloadQr}
-                >
-                  {COMMON_LABELS.downloadQr}
-                </button>
+                {qrDataUrl && (
+                  <div className="qr-frame">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
+                    <button
+                      type="button"
+                      className="btn glass btn-sm"
+                      onClick={handleDownloadQr}
+                    >
+                      {COMMON_LABELS.downloadQr}
+                    </button>
+                  </div>
+                )}
+
+                <div className="share-link-row">
+                  <input type="text" readOnly value={shareUrl} />
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    onClick={handleCopy}
+                  >
+                    {copied ? COMMON_LABELS.copiedLink : COMMON_LABELS.copyLink}
+                  </button>
+                </div>
+
+                {passcode.trim() && (
+                  <p className="modal-hint-note">
+                    🔐 Mật mã mở khóa đã đặt: <strong>{passcode.trim()}</strong>{' '}
+                    (nhớ gợi ý nhẹ cho người ấy nhé!)
+                  </p>
+                )}
+
+                {uploadedPhotoWarning && (
+                  <p className="modal-notice">
+                    ⚠️ Link đã được tạo nhưng ảnh chưa tải lên được Supabase Storage
+                    (hãy kiểm tra bucket <code>couple-photos</code> trong Supabase).
+                  </p>
+                )}
               </div>
-            )}
-
-            <div className="share-link-row">
-              <input type="text" readOnly value={shareUrl} />
-              <button
-                type="button"
-                className="btn btn-gold"
-                onClick={handleCopy}
-              >
-                {copied ? COMMON_LABELS.copiedLink : COMMON_LABELS.copyLink}
-              </button>
             </div>
 
-            {passcode.trim() && (
-              <p className="modal-hint-note">
-                🔐 Mật mã mở khóa đã đặt: <strong>{passcode.trim()}</strong>{' '}
-                (nhớ gợi ý nhẹ cho người ấy nhé!)
-              </p>
-            )}
-
-            {uploadedPhotoWarning && (
-              <p className="modal-notice">
-                ⚠️ Link đã được tạo nhưng ảnh chưa tải lên được Supabase Storage
-                (hãy kiểm tra bucket <code>couple-photos</code> trong Supabase).
-              </p>
-            )}
-
-            <div className="modal-actions">
-              <Link
-                href={`/c/${createdSlug}`}
-                className="btn btn-gold"
-                onClick={handleSafeClose}
-              >
-                {MODAL_LABELS.coupleCreator.openSpaceCta}
-              </Link>
+            <div className="modal-footer">
+              <div className="modal-actions">
+                <Link
+                  href={`/c/${createdSlug}`}
+                  className="btn btn-gold"
+                  onClick={handleSafeClose}
+                >
+                  {MODAL_LABELS.coupleCreator.openSpaceCta}
+                </Link>
+              </div>
             </div>
-          </div>
+          </>
         ) : (
           <form className="modal-form" onSubmit={handleCreate}>
-            <fieldset className="modal-fieldset" disabled={submitting}>
-            {!supabaseConfigured && (
-              <div className="modal-notice">
-                ⚠️ Bạn chưa dán <code>NEXT_PUBLIC_SUPABASE_URL</code> và{' '}
-                <code>SUPABASE_SERVICE_ROLE_KEY</code> vào <code>.env.local</code>.
-              </div>
-            )}
+            <div className="modal-body">
+              <fieldset className="modal-fieldset" disabled={submitting}>
+                {!supabaseConfigured && (
+                  <div className="modal-notice">
+                    ⚠️ Bạn chưa dán <code>NEXT_PUBLIC_SUPABASE_URL</code> và{' '}
+                    <code>SUPABASE_SERVICE_ROLE_KEY</code> vào <code>.env.local</code>.
+                  </div>
+                )}
 
             <div className="form-row-2">
               <label className="field">
@@ -1217,33 +1230,36 @@ export function CoupleCreatorModal({
               />
             )}
 
-            {error && <p className="form-error">{error}</p>}
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn glass"
-                disabled={submitting}
-                onClick={handleSafeClose}
-              >
-                {COMMON_LABELS.cancel}
-              </button>
-              <button
-                type="submit"
-                className="btn btn-gold"
-                disabled={submitting || compressing}
-              >
-                {submitting ? (
-                  <>
-                    <span className="btn-inline-spinner" aria-hidden="true" />
-                    {MODAL_LABELS.coupleCreator.submittingBtn}
-                  </>
-                ) : (
-                  MODAL_LABELS.coupleCreator.submitBtn
-                )}
-              </button>
+                {error && <p className="form-error">{error}</p>}
+              </fieldset>
             </div>
-            </fieldset>
+
+            <div className="modal-footer">
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn glass"
+                  disabled={submitting}
+                  onClick={handleSafeClose}
+                >
+                  {COMMON_LABELS.cancel}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-gold"
+                  disabled={submitting || compressing}
+                >
+                  {submitting ? (
+                    <>
+                      <span className="btn-inline-spinner" aria-hidden="true" />
+                      {MODAL_LABELS.coupleCreator.submittingBtn}
+                    </>
+                  ) : (
+                    MODAL_LABELS.coupleCreator.submitBtn
+                  )}
+                </button>
+              </div>
+            </div>
           </form>
         )}
       </div>
@@ -1736,23 +1752,32 @@ export function RoomShareModal({ room, onClose }: RoomShareModalProps) {
           </button>
         </div>
 
-        <div className="share-success-box">
-          {qrDataUrl && (
-            <div className="qr-frame">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
+        <div className="modal-body">
+          <div className="share-success-box">
+            {qrDataUrl && (
+              <div className="qr-frame">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrDataUrl} alt={COMMON_LABELS.qrAltCouple} />
+              </div>
+            )}
+
+            <div className="share-link-row">
+              <input type="text" readOnly value={shareUrl} />
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-footer">
+          <div className="modal-actions">
+            {qrDataUrl && (
               <button
                 type="button"
-                className="btn glass btn-sm"
+                className="btn glass"
                 onClick={handleDownloadQr}
               >
                 {COMMON_LABELS.downloadQr}
               </button>
-            </div>
-          )}
-
-          <div className="share-link-row">
-            <input type="text" readOnly value={shareUrl} />
+            )}
             <button type="button" className="btn btn-gold" onClick={handleCopy}>
               {copied ? COMMON_LABELS.copiedLink : COMMON_LABELS.copyLink}
             </button>
@@ -1858,54 +1883,73 @@ export function RoomLockOverlay({
         aria-modal="true"
         aria-busy={loading}
       >
-        <div className="lock-icon">{lockReason === 'time' ? '⏳' : '🔐'}</div>
-        <h2>{title || MODAL_LABELS.roomLock.defaultTitle(senderName, receiverName)}</h2>
-        <p className="modal-subtitle">
-          {lockReason === 'time'
-            ? MODAL_LABELS.roomLock.timeSubtitle(senderName, receiverName)
-            : MODAL_LABELS.roomLock.passcodeSubtitle(senderName, receiverName)}
-        </p>
+        <div className="modal-header lock-header">
+          <div className="lock-header-inner">
+            <div className="lock-icon">{lockReason === 'time' ? '⏳' : '🔐'}</div>
+            <h2>
+              {title || MODAL_LABELS.roomLock.defaultTitle(senderName, receiverName)}
+            </h2>
+          </div>
+        </div>
 
         {lockReason === 'time' ? (
-          <div className="countdown-grid">
-            <div className="countdown-cell">
-              <strong>{String(days).padStart(2, '0')}</strong>
-              <span>Ngày</span>
+          <>
+            <div className="modal-body lock-body">
+              <p className="modal-subtitle">
+                {MODAL_LABELS.roomLock.timeSubtitle(senderName, receiverName)}
+              </p>
+              <div className="countdown-grid">
+                <div className="countdown-cell">
+                  <strong>{String(days).padStart(2, '0')}</strong>
+                  <span>Ngày</span>
+                </div>
+                <div className="countdown-cell">
+                  <strong>{String(hours).padStart(2, '0')}</strong>
+                  <span>Giờ</span>
+                </div>
+                <div className="countdown-cell">
+                  <strong>{String(minutes).padStart(2, '0')}</strong>
+                  <span>Phút</span>
+                </div>
+                <div className="countdown-cell">
+                  <strong>{String(seconds).padStart(2, '0')}</strong>
+                  <span>Giây</span>
+                </div>
+              </div>
             </div>
-            <div className="countdown-cell">
-              <strong>{String(hours).padStart(2, '0')}</strong>
-              <span>Giờ</span>
+            <div className="modal-footer lock-footer">
+              <Link href="/" className="link-toggle">
+                {COMMON_LABELS.backToPublicTree}
+              </Link>
             </div>
-            <div className="countdown-cell">
-              <strong>{String(minutes).padStart(2, '0')}</strong>
-              <span>Phút</span>
-            </div>
-            <div className="countdown-cell">
-              <strong>{String(seconds).padStart(2, '0')}</strong>
-              <span>Giây</span>
-            </div>
-          </div>
+          </>
         ) : (
           <form className="modal-form" onSubmit={handleUnlock}>
-            <fieldset className="modal-fieldset" disabled={loading}>
-              <label className="field">
-                <span>Nhập mật mã mở khóa</span>
-                <input
-                  type="password"
-                  inputMode="text"
-                  autoFocus
-                  maxLength={12}
-                  placeholder="VD: ngày kỷ niệm..."
-                  value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
-                />
-              </label>
-              {error && <p className="form-error">{error}</p>}
+            <div className="modal-body lock-body">
+              <p className="modal-subtitle">
+                {MODAL_LABELS.roomLock.passcodeSubtitle(senderName, receiverName)}
+              </p>
+              <fieldset className="modal-fieldset lock-fieldset" disabled={loading}>
+                <label className="field">
+                  <span>Nhập mật mã mở khóa</span>
+                  <input
+                    type="password"
+                    inputMode="text"
+                    autoFocus
+                    maxLength={12}
+                    placeholder="VD: ngày kỷ niệm..."
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                  />
+                </label>
+                {error && <p className="form-error">{error}</p>}
+              </fieldset>
+            </div>
+            <div className="modal-footer lock-footer">
               <button
                 type="submit"
-                className="btn btn-gold"
+                className="btn btn-gold lock-submit-btn"
                 disabled={loading}
-                style={{ width: '100%', justifyContent: 'center' }}
               >
                 {loading ? (
                   <>
@@ -1916,15 +1960,12 @@ export function RoomLockOverlay({
                   MODAL_LABELS.roomLock.submitBtn
                 )}
               </button>
-            </fieldset>
+              <Link href="/" className="link-toggle">
+                {COMMON_LABELS.backToPublicTree}
+              </Link>
+            </div>
           </form>
         )}
-
-        <div className="lock-footer">
-          <Link href="/" className="link-toggle">
-            {COMMON_LABELS.backToPublicTree}
-          </Link>
-        </div>
       </div>
       {loading && (
         <ModalBusyOverlay label={MODAL_LABELS.roomLock.busyOverlay} />
@@ -2052,21 +2093,25 @@ export function TreePhotoUploadModal({
           </button>
         </div>
 
-        <div className="modal-form">
-          <div className="field">
-            <span>
-              Đã chọn {photos.length}/{MAX_UPLOAD_PHOTOS} ảnh
-            </span>
-            <PhotoUploadGrid
-              photos={photos}
-              compressing={compressing}
-              onSelectFiles={handleSelect}
-              onRemovePhoto={handleRemove}
-            />
+        <div className="modal-body">
+          <div className="modal-fieldset">
+            <div className="field">
+              <span>
+                Đã chọn {photos.length}/{MAX_UPLOAD_PHOTOS} ảnh
+              </span>
+              <PhotoUploadGrid
+                photos={photos}
+                compressing={compressing}
+                onSelectFiles={handleSelect}
+                onRemovePhoto={handleRemove}
+              />
+            </div>
+
+            {error && <p className="form-error">{error}</p>}
           </div>
+        </div>
 
-          {error && <p className="form-error">{error}</p>}
-
+        <div className="modal-footer">
           <div className="modal-actions">
             <button
               type="button"
@@ -2447,238 +2492,244 @@ export function AdminWishesModal({
         aria-busy={isAnyBusy}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
-          <div>
-            <h2>{MODAL_LABELS.adminWishes.title}</h2>
-            <p className="modal-subtitle">
-              {MODAL_LABELS.adminWishes.subtitle(
-                items.length,
-                publicCount,
-                coupleCount,
-                coupleRoomsCount
-              )}
-            </p>
+        <div className="modal-header admin-modal-header">
+          <div className="admin-header-top">
+            <div>
+              <h2>{MODAL_LABELS.adminWishes.title}</h2>
+              <p className="modal-subtitle">
+                {MODAL_LABELS.adminWishes.subtitle(
+                  items.length,
+                  publicCount,
+                  coupleCount,
+                  coupleRoomsCount
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="modal-close"
+              aria-label={COMMON_LABELS.closeAria}
+              disabled={isAnyBusy}
+              onClick={handleSafeClose}
+            >
+              ✕
+            </button>
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={COMMON_LABELS.closeAria}
-            disabled={isAnyBusy}
-            onClick={handleSafeClose}
-          >
-            ✕
-          </button>
+
+          <div className="admin-tabs">
+            <button
+              type="button"
+              className={`admin-tab ${filter === 'all' ? 'active' : ''}`}
+              onClick={() => handleChangeFilter('all')}
+            >
+              Tất cả ({items.length})
+            </button>
+            <button
+              type="button"
+              className={`admin-tab ${filter === 'public' ? 'active' : ''}`}
+              onClick={() => handleChangeFilter('public')}
+            >
+              ✨ Bầu trời chung ({publicCount})
+            </button>
+            <button
+              type="button"
+              className={`admin-tab ${filter === 'couple' ? 'active' : ''}`}
+              onClick={() => handleChangeFilter('couple')}
+            >
+              💌 Phòng đôi ({effectiveCoupleTotal})
+            </button>
+          </div>
         </div>
 
-        <div className="admin-tabs">
-          <button
-            type="button"
-            className={`admin-tab ${filter === 'all' ? 'active' : ''}`}
-            onClick={() => handleChangeFilter('all')}
-          >
-            Tất cả ({items.length})
-          </button>
-          <button
-            type="button"
-            className={`admin-tab ${filter === 'public' ? 'active' : ''}`}
-            onClick={() => handleChangeFilter('public')}
-          >
-            ✨ Bầu trời chung ({publicCount})
-          </button>
-          <button
-            type="button"
-            className={`admin-tab ${filter === 'couple' ? 'active' : ''}`}
-            onClick={() => handleChangeFilter('couple')}
-          >
-            💌 Phòng đôi ({effectiveCoupleTotal})
-          </button>
+        <div className="modal-body admin-modal-body">
+          {statusNotice && <p className="admin-status-notice">{statusNotice}</p>}
+          {error && <p className="form-error">{error}</p>}
+
+          {loading ? (
+            <p className="admin-empty">{MODAL_LABELS.adminWishes.loadingText}</p>
+          ) : filtered.length === 0 ? (
+            <p className="admin-empty">
+              {filter === 'couple' && coupleRoomsCount > 0
+                ? MODAL_LABELS.adminWishes.emptyOrphanRoomsText(coupleRoomsCount)
+                : MODAL_LABELS.adminWishes.emptyText}
+            </p>
+          ) : (
+            <div className="admin-wish-list">
+              {filtered.map((item) => {
+                const spec =
+                  STAR_COLOR_SPECS[item.starColor] ?? STAR_COLOR_SPECS.gold;
+                const isBusy = deletingId === item.id || bulkBusy;
+                const isSelected = selectedIds.has(item.id);
+                return (
+                  <div
+                    className={`admin-wish-row ${isSelected ? 'is-selected' : ''}`}
+                    key={item.id}
+                  >
+                    <label className="admin-checkbox-cell">
+                      <input
+                        type="checkbox"
+                        className="admin-checkbox"
+                        checked={isSelected}
+                        disabled={bulkBusy}
+                        aria-label={`Chọn điều ước của ${item.authorName}`}
+                        onChange={() => handleToggleSelect(item.id)}
+                      />
+                    </label>
+
+                    <div className="admin-wish-main">
+                      <div className="admin-wish-meta">
+                        <span
+                          className="color-dot"
+                          style={{
+                            background: spec.hex,
+                            boxShadow: `0 0 8px ${spec.glowHex}`,
+                          }}
+                        />
+                        <strong>
+                          {item.recipientName
+                            ? `${item.authorName} → ${item.recipientName}`
+                            : item.authorName}
+                        </strong>
+                        {item.roomSlug ? (
+                          <Link
+                            href={`/c/${item.roomSlug}`}
+                            className="admin-room-chip"
+                            onClick={onClose}
+                          >
+                            💌 /c/{item.roomSlug}
+                          </Link>
+                        ) : (
+                          <span className="admin-public-chip">Công khai</span>
+                        )}
+                        <span className="wish-date">
+                          {formatVietnameseDate(item.createdAt)}
+                        </span>
+                      </div>
+
+                      <AdminCollapsibleWishText text={item.message} />
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm admin-del-btn"
+                      disabled={isBusy}
+                      onClick={() => handleDeleteSingle(item.id)}
+                    >
+                      {deletingId === item.id
+                        ? COMMON_LABELS.deletingBtn
+                        : COMMON_LABELS.deleteBtn}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {!loading && (
-          <div className="admin-bulk-toolbar">
-            <div className="admin-bulk-row">
-              <label
-                className={`admin-select-all ${
-                  filtered.length === 0 ? 'is-disabled' : ''
-                }`}
-              >
-                <input
-                  ref={selectAllRef}
-                  type="checkbox"
-                  className="admin-checkbox"
-                  checked={allFilteredSelected}
-                  disabled={filtered.length === 0 || bulkBusy}
-                  onChange={handleToggleSelectAll}
-                />
-                <span>
-                  Chọn tất cả ({selectedInFiltered.length}/{filtered.length})
-                </span>
-              </label>
+          <div className="modal-footer admin-modal-footer">
+            {pendingConfirm && (
+              <div className="admin-confirm-bar" role="alert">
+                <p className="admin-confirm-text">
+                  ⚠️ {getConfirmMessage(pendingConfirm)}
+                </p>
+                <div className="admin-confirm-actions">
+                  <button
+                    type="button"
+                    className="btn glass btn-sm"
+                    disabled={bulkBusy}
+                    onClick={() => setPendingConfirm(null)}
+                  >
+                    {COMMON_LABELS.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={bulkBusy}
+                    onClick={() => executeBulkDelete(pendingConfirm)}
+                  >
+                    {bulkBusy ? COMMON_LABELS.deletingBtn : '✓ Xác nhận xóa'}
+                  </button>
+                </div>
+              </div>
+            )}
 
-              {selectedInFiltered.length > 0 && (
+            <div className="admin-bulk-toolbar">
+              <div className="admin-bulk-row">
+                <label
+                  className={`admin-select-all ${
+                    filtered.length === 0 ? 'is-disabled' : ''
+                  }`}
+                >
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    className="admin-checkbox"
+                    checked={allFilteredSelected}
+                    disabled={filtered.length === 0 || bulkBusy}
+                    onChange={handleToggleSelectAll}
+                  />
+                  <span>
+                    Chọn tất cả ({selectedInFiltered.length}/{filtered.length})
+                  </span>
+                </label>
+
+                {selectedInFiltered.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      setPendingConfirm({
+                        kind: 'selected',
+                        ids: selectedInFiltered,
+                      })
+                    }
+                  >
+                    🗑️ Xóa đã chọn ({selectedInFiltered.length})
+                  </button>
+                )}
+              </div>
+
+              <div className="admin-bulk-row admin-bulk-danger-group">
+                {(filter === 'all' || filter === 'public') && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline btn-sm"
+                    disabled={publicCount === 0 || bulkBusy}
+                    onClick={() =>
+                      setPendingConfirm({ kind: 'scope', scope: 'public' })
+                    }
+                  >
+                    🧹 Xóa hết Bầu trời chung ({publicCount})
+                  </button>
+                )}
+
+                {(filter === 'all' || filter === 'couple') && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline btn-sm"
+                    disabled={effectiveCoupleTotal === 0 || bulkBusy}
+                    onClick={() =>
+                      setPendingConfirm({ kind: 'scope', scope: 'couple' })
+                    }
+                  >
+                    🧹 Xóa hết Phòng đôi ({effectiveCoupleTotal})
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
-                  disabled={bulkBusy}
+                  disabled={!hasAnyData || bulkBusy}
                   onClick={() =>
-                    setPendingConfirm({
-                      kind: 'selected',
-                      ids: selectedInFiltered,
-                    })
+                    setPendingConfirm({ kind: 'scope', scope: 'all' })
                   }
                 >
-                  🗑️ Xóa đã chọn ({selectedInFiltered.length})
+                  💥 Xóa tất cả (Điều ước &amp; Couple)
                 </button>
-              )}
+              </div>
             </div>
-
-            <div className="admin-bulk-row admin-bulk-danger-group">
-              {(filter === 'all' || filter === 'public') && (
-                <button
-                  type="button"
-                  className="btn btn-danger-outline btn-sm"
-                  disabled={publicCount === 0 || bulkBusy}
-                  onClick={() =>
-                    setPendingConfirm({ kind: 'scope', scope: 'public' })
-                  }
-                >
-                  🧹 Xóa hết Bầu trời chung ({publicCount})
-                </button>
-              )}
-
-              {(filter === 'all' || filter === 'couple') && (
-                <button
-                  type="button"
-                  className="btn btn-danger-outline btn-sm"
-                  disabled={effectiveCoupleTotal === 0 || bulkBusy}
-                  onClick={() =>
-                    setPendingConfirm({ kind: 'scope', scope: 'couple' })
-                  }
-                >
-                  🧹 Xóa hết Phòng đôi ({effectiveCoupleTotal})
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                disabled={!hasAnyData || bulkBusy}
-                onClick={() =>
-                  setPendingConfirm({ kind: 'scope', scope: 'all' })
-                }
-              >
-                💥 Xóa tất cả (Điều ước &amp; Couple)
-              </button>
-            </div>
-          </div>
-        )}
-
-        {pendingConfirm && (
-          <div className="admin-confirm-bar" role="alert">
-            <p className="admin-confirm-text">
-              ⚠️ {getConfirmMessage(pendingConfirm)}
-            </p>
-            <div className="admin-confirm-actions">
-              <button
-                type="button"
-                className="btn glass btn-sm"
-                disabled={bulkBusy}
-                onClick={() => setPendingConfirm(null)}
-              >
-                Huỷ
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                disabled={bulkBusy}
-                onClick={() => executeBulkDelete(pendingConfirm)}
-              >
-                {bulkBusy ? 'Đang xóa...' : '✓ Xác nhận xóa'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {statusNotice && <p className="admin-status-notice">{statusNotice}</p>}
-        {error && <p className="form-error">{error}</p>}
-
-        {loading ? (
-          <p className="admin-empty">{MODAL_LABELS.adminWishes.loadingText}</p>
-        ) : filtered.length === 0 ? (
-          <p className="admin-empty">
-            {filter === 'couple' && coupleRoomsCount > 0
-              ? MODAL_LABELS.adminWishes.emptyOrphanRoomsText(coupleRoomsCount)
-              : MODAL_LABELS.adminWishes.emptyText}
-          </p>
-        ) : (
-          <div className="admin-wish-list">
-            {filtered.map((item) => {
-              const spec =
-                STAR_COLOR_SPECS[item.starColor] ?? STAR_COLOR_SPECS.gold;
-              const isBusy = deletingId === item.id || bulkBusy;
-              const isSelected = selectedIds.has(item.id);
-              return (
-                <div
-                  className={`admin-wish-row ${isSelected ? 'is-selected' : ''}`}
-                  key={item.id}
-                >
-                  <label className="admin-checkbox-cell">
-                    <input
-                      type="checkbox"
-                      className="admin-checkbox"
-                      checked={isSelected}
-                      disabled={bulkBusy}
-                      aria-label={`Chọn điều ước của ${item.authorName}`}
-                      onChange={() => handleToggleSelect(item.id)}
-                    />
-                  </label>
-
-                  <div className="admin-wish-main">
-                    <div className="admin-wish-meta">
-                      <span
-                        className="color-dot"
-                        style={{
-                          background: spec.hex,
-                          boxShadow: `0 0 8px ${spec.glowHex}`,
-                        }}
-                      />
-                      <strong>
-                        {item.recipientName
-                          ? `${item.authorName} → ${item.recipientName}`
-                          : item.authorName}
-                      </strong>
-                      {item.roomSlug ? (
-                        <Link
-                          href={`/c/${item.roomSlug}`}
-                          className="admin-room-chip"
-                          onClick={onClose}
-                        >
-                          💌 /c/{item.roomSlug}
-                        </Link>
-                      ) : (
-                        <span className="admin-public-chip">Công khai</span>
-                      )}
-                      <span className="wish-date">
-                        {formatVietnameseDate(item.createdAt)}
-                      </span>
-                    </div>
-
-                    <AdminCollapsibleWishText text={item.message} />
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm admin-del-btn"
-                    disabled={isBusy}
-                    onClick={() => handleDeleteSingle(item.id)}
-                  >
-                    {deletingId === item.id
-                      ? COMMON_LABELS.deletingBtn
-                      : COMMON_LABELS.deleteBtn}
-                  </button>
-                </div>
-              );
-            })}
           </div>
         )}
       </div>

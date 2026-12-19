@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Cormorant_Garamond, Dancing_Script } from 'next/font/google';
 import { SITE_METADATA_LABELS } from '../config/labelConst';
@@ -23,6 +23,13 @@ const dancingScript = Dancing_Script({
 export const metadata: Metadata = {
   title: SITE_METADATA_LABELS.home.title,
   description: SITE_METADATA_LABELS.home.description,
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#061024',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
