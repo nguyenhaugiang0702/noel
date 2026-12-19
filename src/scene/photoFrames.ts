@@ -44,7 +44,7 @@ interface FrameItemInput {
 export interface PhotoFrameItem {
   group: THREE.Group;
   outerMat: THREE.MeshStandardMaterial;
-  photoMat: THREE.MeshStandardMaterial;
+  photoMat: THREE.MeshBasicMaterial;
   title: string;
   index: number;
   frameW: number;
@@ -354,17 +354,15 @@ function createSingleFrameMesh(
 
   const matBoard = new THREE.Mesh(
     new THREE.BoxGeometry(frameW - 0.07, frameH - 0.07, depth + 0.012),
-    new THREE.MeshStandardMaterial({ color: 0xfbf7ee, roughness: 0.65 })
+    new THREE.MeshStandardMaterial({ color: 0xf2ece1, roughness: 0.85 })
   );
   group.add(matBoard);
 
-  const photoMat = new THREE.MeshStandardMaterial({
+  // Unlit + toneMapped=false preserves true-to-original photo colors without lighting glare
+  const photoMat = new THREE.MeshBasicMaterial({
     map: texture,
-    roughness: 0.35,
-    metalness: 0.05,
-    emissive: 0xffffff,
-    emissiveMap: texture,
-    emissiveIntensity: 0.22,
+    color: 0xd8dde8,
+    toneMapped: false,
   });
   const photoPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(photoW, photoH),
@@ -426,6 +424,9 @@ export function createPhotoFrameManager(
 
   const zoomLight = new THREE.PointLight(0xfff1cc, 0, 8, 1.4);
   scene.add(zoomLight);
+
+  const photoTintTree = new THREE.Color(0xd8dde8);
+  const photoTintOriginal = new THREE.Color(0xffffff);
 
   let zoomedIndex = -1;
   let nearestIndex = 0;
@@ -751,7 +752,7 @@ export function createPhotoFrameManager(
           .addScaledVector(camForward, 1.3);
         zoomLight.intensity = THREE.MathUtils.lerp(
           zoomLight.intensity,
-          3.2,
+          0.55,
           lerpAlpha
         );
       } else if (baseMode === 'GALLERY') {
@@ -807,19 +808,18 @@ export function createPhotoFrameManager(
         i === zoomedIndex || (zoomedIndex === -1 && i === nearestIndex);
       const targetEmissive =
         i === zoomedIndex
-          ? 0.95
+          ? 0.22
           : isHighlighted
-          ? 0.55 + Math.sin(elapsed * 4) * 0.2
-          : 0.18;
+          ? 0.42 + Math.sin(elapsed * 4) * 0.14
+          : 0.16;
       frame.outerMat.emissiveIntensity = THREE.MathUtils.lerp(
         frame.outerMat.emissiveIntensity,
         targetEmissive,
         lerpAlpha
       );
       frame.outerMat.emissive.setHex(isHighlighted ? 0xffb703 : 0x3b2606);
-      frame.photoMat.emissiveIntensity = THREE.MathUtils.lerp(
-        frame.photoMat.emissiveIntensity,
-        i === zoomedIndex ? 0.48 : 0.24,
+      frame.photoMat.color.lerp(
+        i === zoomedIndex ? photoTintOriginal : photoTintTree,
         lerpAlpha
       );
     });
