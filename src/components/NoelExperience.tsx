@@ -566,6 +566,13 @@ export default function NoelExperience({
     });
   }, [coupleDaysTogether, fireworksRunning, roomSlug, wishes]);
 
+  const handleStopFireworks = useCallback(() => {
+    christmasRef.current?.stopFireworks();
+    chimeRef.current?.stopFireworkSfx();
+    bgmRef.current?.setVolumeMultiplier(1);
+    setFireworksRunning(false);
+  }, []);
+
   const coupleAnniversaryText = useMemo(() => {
     if (!coupleRoom || coupleDaysTogether === null) return null;
     return COUPLE_EXPERIENCE_LABELS.anniversaryBadge(
@@ -880,6 +887,19 @@ export default function NoelExperience({
             )}
           </>
         )}
+
+      {/* Floating Stop Fireworks Button while spectacle is playing */}
+      {fireworksRunning && (
+        <div className="couple-open-letter-dock">
+          <button
+            type="button"
+            className="fireworks-stop-btn"
+            onClick={handleStopFireworks}
+          >
+            <span>{COUPLE_EXPERIENCE_LABELS.stopFireworksBtn}</span>
+          </button>
+        </div>
+      )}
 
       {/* Modals & Room Gates */}
       {!isCoupleRoom && showWishComposer && (

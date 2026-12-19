@@ -16,6 +16,7 @@ export interface ChristmasChime {
   playFireworkPop: () => void;
   playFireworkFinale: () => void;
   playFireworkHeartFlare: () => void;
+  stopFireworkSfx: () => void;
   dispose: () => void;
 }
 
@@ -30,6 +31,8 @@ export function createChristmasChime(): ChristmasChime {
   let explodeCounter = 0;
   const decodedBuffers = new Map<string, AudioBuffer>();
   const loadingUrls = new Set<string>();
+  const activeSfxNodes = new Set<AudioBufferSourceNode>();
+  const activeFallbackAudios = new Set<HTMLAudioElement>();
 
   function ensureContext(): void {
     if (!ctx) {
@@ -88,7 +91,12 @@ export function createChristmasChime(): ChristmasChime {
           const el = new Audio(url);
           el.volume = Math.min(1, Math.max(0.05, volume));
           el.playbackRate = playbackRate;
-          void el.play().catch(() => {});
+          activeFallbackAudios.add(el);
+          el.onended = () => activeFallbackAudios.delete(el);
+          el.onerror = () => activeFallbackAudios.delete(el);
+          void el.play().catch(() => {
+            activeFallbackAudios.delete(el);
+          });
           return true;
         } catch {
           return false;
@@ -106,8 +114,40 @@ export function createChristmasChime(): ChristmasChime {
 
     src.connect(gain);
     gain.connect(ctx.destination);
+    activeSfxNodes.add(src);
+    src.onended = () => {
+      activeSfxNodes.delete(src);
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+    };
     src.start(ctx.currentTime);
     return true;
+  }
+
+  function stopFireworkSfx(): void {
+    activeSfxNodes.forEach((node) => {
+      try {
+        node.stop();
+        node.disconnect();
+      } catch {
+        // ignore already stopped nodes
+      }
+    });
+    activeSfxNodes.clear();
+
+    activeFallbackAudios.forEach((el) => {
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {
+        // ignore audio stop errors
+      }
+    });
+    activeFallbackAudios.clear();
   }
 
   function playNote(
@@ -273,8 +313,10 @@ export function createChristmasChime(): ChristmasChime {
       playNote(1318.51, 0.04, 0.55, 0.032);
       playNote(1567.98, 0.14, 0.65, 0.03);
     },
+    stopFireworkSfx,
     dispose: () => {
       enabled = false;
+      stopFireworkSfx();
       decodedBuffers.clear();
       loadingUrls.clear();
       if (ctx) {

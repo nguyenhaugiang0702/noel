@@ -16,6 +16,7 @@ export interface FireworkTriggerOptions {
 
 export interface FireworksShowController {
   trigger: (options?: FireworkTriggerOptions) => void;
+  stop: () => void;
   update: (dt: number, elapsed: number) => void;
   isActive: () => boolean;
   dispose: () => void;
@@ -1144,6 +1145,20 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
     }
   }
 
+  function stop(): void {
+    queue.length = 0;
+    rockets.length = 0;
+    streaks.length = 0;
+    finale.active = false;
+    finale.sparks = [];
+    launchSoundCb = undefined;
+    burstSoundCb = undefined;
+    flashLight.intensity = 0;
+    burstGeo.setDrawRange(0, 0);
+    formGeo.setDrawRange(0, 0);
+    lineGeo.setDrawRange(0, 0);
+  }
+
   function isActive(): boolean {
     return (
       queue.length > 0 ||
@@ -1154,11 +1169,7 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
   }
 
   function dispose(): void {
-    queue.length = 0;
-    rockets.length = 0;
-    streaks.length = 0;
-    finale.active = false;
-    finale.sparks = [];
+    stop();
     scene.remove(burstPoints);
     scene.remove(formPoints);
     scene.remove(lineSegments);
@@ -1174,6 +1185,7 @@ export function createFireworksShow(scene: THREE.Scene): FireworksShowController
 
   return {
     trigger,
+    stop,
     update,
     isActive,
     dispose,

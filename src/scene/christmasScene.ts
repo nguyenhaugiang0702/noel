@@ -24,6 +24,7 @@ export interface ChristmasSceneHandle {
   updateEnvironment: (elapsed: number, dt: number) => void;
   startCinematicEntrance: () => void;
   triggerFireworks: (options?: FireworkTriggerOptions) => void;
+  stopFireworks: () => void;
   isFireworksActive: () => boolean;
   getSnowmanStatus: () => SnowmanProgressStatus;
   dispose: () => void;
@@ -928,6 +929,10 @@ export function createChristmasScene(
 
   function cancelCinematic(): void {
     cinematicState.active = false;
+    if (skyCameraState.phase === 'glideOut') {
+      skyCameraState.phase = 'idle';
+      restoreNormalCameraBounds();
+    }
   }
   controls.addEventListener('start', cancelCinematic);
 
@@ -1015,6 +1020,37 @@ export function createChristmasScene(
     });
   }
 
+  function stopFireworks(): void {
+    fireworksShow.stop();
+    skyCameraState.onFinished = undefined;
+
+    if (skyCameraState.phase !== 'idle') {
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      const preset = isMobileViewport(w, h)
+        ? SCENE_CAMERA_CONFIG.mobile
+        : SCENE_CAMERA_CONFIG.desktop;
+      skyCameraState.phase = 'glideOut';
+      skyCameraState.elapsed = 0;
+      skyCameraState.duration = 0.85;
+      skyCameraState.fromPos.copy(camera.position);
+      skyCameraState.fromTarget.copy(controls.target);
+      skyCameraState.toPos.set(
+        preset.position.x,
+        preset.position.y,
+        preset.position.z
+      );
+      skyCameraState.toTarget.set(
+        preset.target.x,
+        preset.target.y,
+        preset.target.z
+      );
+      controls.enabled = true;
+    } else {
+      restoreNormalCameraBounds();
+    }
+  }
+
   let wasMobile = mobileInit;
 
   function handleResize(): void {
@@ -1059,6 +1095,7 @@ export function createChristmasScene(
     updateEnvironment,
     startCinematicEntrance,
     triggerFireworks,
+    stopFireworks,
     isFireworksActive: () =>
       skyCameraState.phase !== 'idle' || fireworksShow.isActive(),
     getSnowmanStatus: snowmanBuilder.getStatus,

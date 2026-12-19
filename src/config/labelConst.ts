@@ -282,6 +282,8 @@ export const COUPLE_EXPERIENCE_LABELS = {
   fireworksBtn: '🎆 Thắp pháo hoa đêm Noel',
   /** Nút bắn lại pháo hoa hiện trực tiếp ngoài màn hình chính khi đã bắn hoặc đọc rồi */
   fireworksReplayDockBtn: '🎆 Bắn pháo hoa',
+  /** Nút dừng màn bắn pháo hoa khi đang trình chiếu */
+  stopFireworksBtn: '⏹ Dừng pháo hoa',
   /** Tiêu đề khối tải nhạc nền riêng trong modal tạo link đôi */
   audioSectionTitle: '🎵 Tải tệp nhạc nền riêng (.mp3 / .m4a, tuỳ chọn)',
   /** Tiêu đề khối ghi âm giọng nói */
