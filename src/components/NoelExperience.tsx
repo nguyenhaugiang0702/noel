@@ -1,9 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as THREE from 'three';
-import { createChristmasScene } from '../scene/christmasScene';
+import {
+  type ChristmasSceneHandle,
+  createChristmasScene,
+} from '../scene/christmasScene';
 import {
   type PhotoFrameManager,
   createPhotoFrameManager,
@@ -23,6 +26,7 @@ import {
 } from '../audio/backgroundMusic';
 import {
   COMMON_LABELS,
+  COUPLE_EXPERIENCE_LABELS,
   HUD_LABELS,
   MODAL_LABELS,
   SOUND_ENTRY_OVERLAY,
@@ -41,9 +45,11 @@ import {
   TreePhotoUploadModal,
   WishComposerModal,
   WishReaderModal,
+  computeDaysTogether,
 } from './WishModals';
 import {
   AUDIO_CONFIG,
+  COUPLE_MEDIA_CONFIG,
   SCENE_CAMERA_CONFIG,
   WISH_TEXT_LIMITS,
 } from '../config/constants';
@@ -73,10 +79,12 @@ export default function NoelExperience({
   const isAdmin = Boolean(adminToken);
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
+  const christmasRef = useRef<ChristmasSceneHandle | null>(null);
   const photoMgrRef = useRef<PhotoFrameManager | null>(null);
   const wishMgrRef = useRef<WishLanternManager | null>(null);
   const chimeRef = useRef<ChristmasChime | null>(null);
   const bgmRef = useRef<BackgroundMusicController | null>(null);
+  const hasCustomRoomAudioRef = useRef(false);
   const userMutedRef = useRef(false);
   const overlayTimerRef = useRef<number | null>(null);
 
@@ -112,6 +120,17 @@ export default function NoelExperience({
       wishMgrRef.current?.setWishes(roomWishes, 'couple');
       if (room.photoUrls.length > 0 && photoMgrRef.current) {
         photoMgrRef.current.loadRemotePhotos(room.photoUrls).catch(() => {});
+      }
+
+      if (room.audioUrl && bgmRef.current) {
+        hasCustomRoomAudioRef.current = true;
+        setTrackCount(1);
+        setTrackIndex(0);
+        void bgmRef.current.setTracks([room.audioUrl]).then((playing) => {
+          if (!userMutedRef.current && playing) {
+            setSoundOn(true);
+          }
+        });
       }
     },
     []
@@ -205,15 +224,24 @@ export default function NoelExperience({
       if (!disposed) setTrackIndex(index);
     });
 
+    christmasRef.current = christmas;
     photoMgrRef.current = photoManager;
     wishMgrRef.current = wishManager;
     chimeRef.current = chime;
     bgmRef.current = bgm;
+    hasCustomRoomAudioRef.current = false;
 
     fetch(AUDIO_TRACKS_ENDPOINT, { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<{ tracks?: unknown }>) : null))
       .then((data) => {
-        if (disposed || !data || !Array.isArray(data.tracks)) return;
+        if (
+          disposed ||
+          hasCustomRoomAudioRef.current ||
+          !data ||
+          !Array.isArray(data.tracks)
+        ) {
+          return;
+        }
         const loaded = data.tracks.filter(
           (item): item is string => typeof item === 'string' && item.length > 0
         );
@@ -373,6 +401,7 @@ export default function NoelExperience({
       chime.dispose();
       wishManager.dispose();
       christmas.dispose();
+      christmasRef.current = null;
       photoMgrRef.current = null;
       wishMgrRef.current = null;
       chimeRef.current = null;
@@ -407,12 +436,38 @@ export default function NoelExperience({
       setSoundOn(true);
     }
 
+    if (isCoupleRoom) {
+      christmasRef.current?.startCinematicEntrance();
+    }
+
     overlayTimerRef.current = window.setTimeout(() => {
       overlayTimerRef.current = null;
       setShowSoundOverlay(false);
       setOverlayClosing(false);
     }, AUDIO_CONFIG.overlayFadeOutMs);
   }
+
+  const handleVoicePlayStateChange = useCallback((playing: boolean) => {
+    bgmRef.current?.setVolumeMultiplier(
+      playing ? COUPLE_MEDIA_CONFIG.bgmDuckMultiplier : 1
+    );
+  }, []);
+
+  const handleTriggerFireworks = useCallback(() => {
+    christmasRef.current?.triggerFireworks();
+    chimeRef.current?.playFireworkBurst();
+  }, []);
+
+  const coupleAnniversaryText = useMemo(() => {
+    if (!coupleRoom?.anniversaryDate) return null;
+    const days = computeDaysTogether(coupleRoom.anniversaryDate);
+    if (days === null) return null;
+    return COUPLE_EXPERIENCE_LABELS.anniversaryBadge(
+      coupleRoom.senderName,
+      coupleRoom.receiverName,
+      days
+    );
+  }, [coupleRoom]);
 
   async function handleSoundToggle(): Promise<void> {
     const chime = chimeRef.current;
@@ -602,6 +657,47 @@ export default function NoelExperience({
         </div>
       </header>
 
+      {/* Floating Romantic Anniversary Badge & Open Letter CTA on Couple Room */}
+      {isCoupleRoom &&
+        coupleRoom &&
+        !lockedMeta &&
+        !roomError &&
+        !showSoundOverlay &&
+        !readingWishId &&
+        !showRoomShare && (
+          <>
+            {coupleAnniversaryText && (
+              <div className="couple-anniversary-floating glass">
+                {coupleAnniversaryText}
+              </div>
+            )}
+
+            {wishes.length > 0 && (
+              <div className="couple-open-letter-dock">
+                <button
+                  type="button"
+                  className="couple-open-letter-cta"
+                  onClick={() => {
+                    const firstWish = wishes[0];
+                    if (!firstWish) return;
+                    wishMgrRef.current?.triggerWishOpenBurst(firstWish.id);
+                    chimeRef.current?.playWishOpen();
+                    setReadingWishId(firstWish.id);
+                  }}
+                >
+                  <span className="couple-cta-glow" aria-hidden="true" />
+                  <span>
+                    {COUPLE_EXPERIENCE_LABELS.openLetterCta(
+                      coupleRoom.senderName,
+                      coupleRoom.receiverName
+                    )}
+                  </span>
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
       {/* Modals & Room Gates */}
       {!isCoupleRoom && showWishComposer && (
         <WishComposerModal
@@ -636,6 +732,9 @@ export default function NoelExperience({
         <WishReaderModal
           wishes={wishes}
           activeWishId={readingWishId}
+          couplePhotos={isCoupleRoom ? coupleRoom?.photoUrls : undefined}
+          voiceUrl={isCoupleRoom ? coupleRoom?.voiceUrl : null}
+          anniversaryText={isCoupleRoom ? coupleAnniversaryText : null}
           canDelete={isAdmin}
           deletingId={deletingWishId}
           onDeleteWish={handleAdminDeleteWish}
@@ -648,6 +747,8 @@ export default function NoelExperience({
           onOpenReply={
             isCoupleRoom ? undefined : () => setShowWishComposer(true)
           }
+          onVoicePlayStateChange={handleVoicePlayStateChange}
+          onTriggerFireworks={handleTriggerFireworks}
         />
       )}
 

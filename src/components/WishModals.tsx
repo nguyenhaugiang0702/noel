@@ -18,6 +18,7 @@ import QRCode from 'qrcode';
 import DatePicker, { registerLocale } from 'react-datepicker';
 import { vi } from 'date-fns/locale/vi';
 import {
+  type CouplePhotoItem,
   type CoupleRoomSummary,
   STAR_COLOR_LIST,
   STAR_COLOR_SPECS,
@@ -27,15 +28,40 @@ import {
 } from '../lib/wishTypes';
 import {
   ADMIN_UI_CONFIG,
+  COUPLE_MEDIA_CONFIG,
   COUPLE_ROOM_CONFIG,
   PHOTO_FRAME_CONFIG,
 } from '../config/constants';
-import { COMMON_LABELS, MODAL_LABELS } from '../config/labelConst';
+import {
+  COMMON_LABELS,
+  COUPLE_EXPERIENCE_LABELS,
+  MODAL_LABELS,
+} from '../config/labelConst';
 import {
   type CompressedPhotoResult,
   compressImageFile,
 } from '../lib/imageCompress';
 import VintageLetterPaper from './VintageLetterReader';
+import PhotoMemorySlideshow from './PhotoMemorySlideshow';
+
+export function computeDaysTogether(
+  dateStr: string | null | undefined
+): number | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const start = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return null;
+  const now = new Date();
+  const todayMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+  const diffDays = Math.floor(
+    (todayMidnight.getTime() - start.getTime()) / 86400000
+  );
+  if (diffDays < 0) return null;
+  return diffDays + 1;
+}
 
 function formatVietnameseDate(iso: string): string {
   try {
@@ -151,6 +177,23 @@ function getDefaultUnlockDate(): Date {
   );
   d.setSeconds(0, 0);
   return d;
+}
+
+function formatDateDisplay(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function toIsoDateOnly(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function parseIsoDateOnly(dateStr: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, day] = dateStr.split('-').map(Number);
+  const d = new Date(y, m - 1, day);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 function formatDateTimeDisplay(d: Date): string {
@@ -338,6 +381,111 @@ function UnlockDateTimeModal({
             type="button"
             className="btn btn-gold btn-sm"
             onClick={() => onConfirm(draft)}
+          >
+            {MODAL_LABELS.unlockDatePicker.confirmBtn}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+interface AnniversaryDateModalProps {
+  initialValue: string;
+  onConfirm: (isoDate: string) => void;
+  onClear: () => void;
+  onClose: () => void;
+}
+
+function AnniversaryDateModal({
+  initialValue,
+  onConfirm,
+  onClear,
+  onClose,
+}: AnniversaryDateModalProps) {
+  const today = useMemo(() => {
+    const d = new Date();
+    d.setHours(23, 59, 59, 999);
+    return d;
+  }, []);
+
+  const [draft, setDraft] = useState<Date>(
+    () => parseIsoDateOnly(initialValue) ?? new Date()
+  );
+
+  const isoPreview = toIsoDateOnly(draft);
+  const daysTogether = computeDaysTogether(isoPreview);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="photo-lightbox-backdrop noel-calendar-modal-backdrop"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div
+        className="noel-calendar-modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chọn ngày bắt đầu yêu nhau"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="photo-lightbox-top">
+          <span className="photo-lightbox-title">
+            ❤️ Chọn ngày bắt đầu yêu nhau
+          </span>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label={MODAL_LABELS.unlockDatePicker.closeAria}
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body noel-calendar-body">
+          <div className="noel-calendar-preview">
+            <span>📅</span>
+            <strong>{formatDateDisplay(draft)}</strong>
+            {daysTogether !== null && (
+              <span className="noel-calendar-days-badge">
+                • ❤️ {daysTogether} ngày
+              </span>
+            )}
+          </div>
+
+          <div className="noel-calendar-inline-wrap">
+            <DatePicker
+              inline
+              locale="vi"
+              selected={draft}
+              onChange={(picked: Date | null) => {
+                if (picked) setDraft(picked);
+              }}
+              maxDate={today}
+              showMonthDropdown
+              showYearDropdown
+              dropdownMode="select"
+              disabledKeyboardNavigation
+              calendarClassName="noel-datepicker-calendar"
+            />
+          </div>
+        </div>
+
+        <div className="photo-lightbox-footer">
+          <button
+            type="button"
+            className="btn glass btn-sm"
+            onClick={onClear}
+          >
+            ✕ Bỏ chọn
+          </button>
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            onClick={() => onConfirm(isoPreview)}
           >
             {MODAL_LABELS.unlockDatePicker.confirmBtn}
           </button>
@@ -734,6 +882,8 @@ export function CoupleCreatorModal({
   const [senderName, setSenderName] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [title, setTitle] = useState('');
+  const [anniversaryDate, setAnniversaryDate] = useState('');
+  const [showAnniversaryPicker, setShowAnniversaryPicker] = useState(false);
   const [message, setMessage] = useState('');
   const [starColor, setStarColor] = useState<StarColor>('rose');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -741,21 +891,71 @@ export function CoupleCreatorModal({
   const [unlockAt, setUnlockAt] = useState<Date | null>(null);
   const [showUnlockPicker, setShowUnlockPicker] = useState(false);
   const [photos, setPhotos] = useState<CompressedPhotoResult[]>([]);
+  const [photoCaptions, setPhotoCaptions] = useState<Record<string, string>>(
+    {}
+  );
   const photosRef = useRef<CompressedPhotoResult[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  // Custom song (.mp3/.m4a) file upload only
+  const [customAudioFile, setCustomAudioFile] = useState<File | null>(null);
+  const [customAudioUrl, setCustomAudioUrl] = useState('');
+  const customAudioUrlRef = useRef('');
+
+  // In-browser voice message recorder (max 60s)
+  const [voiceFile, setVoiceFile] = useState<File | null>(null);
+  const [voicePreviewUrl, setVoicePreviewUrl] = useState('');
+  const voicePreviewUrlRef = useRef('');
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [voiceError, setVoiceError] = useState('');
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recTimerRef = useRef<number | null>(null);
+  const recChunksRef = useRef<Blob[]>([]);
+
+  // Live draft preview modal
+  const [showDraftPreview, setShowDraftPreview] = useState(false);
+
   useBusyCursor(submitting || compressing);
+
+  function stopVoiceRecorder(discard = false): void {
+    if (recTimerRef.current !== null) {
+      window.clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      if (discard) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+      }
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore stop errors if already inactive
+      }
+    }
+    mediaRecorderRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecordingVoice(false);
+  }
 
   function handleSafeClose(): void {
     if (submitting) return;
+    stopVoiceRecorder(true);
     onClose();
   }
 
   // Share step state after creation
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
   const [uploadedPhotoWarning, setUploadedPhotoWarning] = useState(false);
+  const [uploadedMediaWarning, setUploadedMediaWarning] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -764,9 +964,22 @@ export function CoupleCreatorModal({
     [createdSlug]
   );
 
+  const previewDaysTogether = useMemo(
+    () => computeDaysTogether(anniversaryDate),
+    [anniversaryDate]
+  );
+
   useEffect(() => {
     photosRef.current = photos;
   }, [photos]);
+
+  useEffect(() => {
+    customAudioUrlRef.current = customAudioUrl;
+  }, [customAudioUrl]);
+
+  useEffect(() => {
+    voicePreviewUrlRef.current = voicePreviewUrl;
+  }, [voicePreviewUrl]);
 
   useEffect(() => {
     return () => {
@@ -775,6 +988,18 @@ export function CoupleCreatorModal({
           URL.revokeObjectURL(p.previewUrl);
         }
       });
+      if (customAudioUrlRef.current.startsWith('blob:')) {
+        URL.revokeObjectURL(customAudioUrlRef.current);
+      }
+      if (voicePreviewUrlRef.current.startsWith('blob:')) {
+        URL.revokeObjectURL(voicePreviewUrlRef.current);
+      }
+      if (recTimerRef.current !== null) {
+        window.clearInterval(recTimerRef.current);
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
     };
   }, []);
 
@@ -789,6 +1014,151 @@ export function CoupleCreatorModal({
       .catch(() => setQrDataUrl(''));
   }, [shareUrl, qrDataUrl]);
 
+  function handleCustomAudioChange(e: ChangeEvent<HTMLInputElement>): void {
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+    setError('');
+    if (file.size > COUPLE_MEDIA_CONFIG.maxAudioBytes) {
+      setError('File nhạc nền tối đa 8MB để tải mượt trên điện thoại nhé.');
+      inputEl.value = '';
+      return;
+    }
+    if (customAudioUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(customAudioUrl);
+    }
+    setCustomAudioFile(file);
+    setCustomAudioUrl(URL.createObjectURL(file));
+    inputEl.value = '';
+  }
+
+  function handleClearCustomAudio(): void {
+    if (customAudioUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(customAudioUrl);
+    }
+    setCustomAudioFile(null);
+    setCustomAudioUrl('');
+  }
+
+  async function handleStartVoiceRecording(): Promise<void> {
+    setVoiceError('');
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setVoiceError(
+        'Trình duyệt này chưa hỗ trợ ghi âm trực tiếp (cần HTTPS hoặc Chrome/Safari mới). Bạn vẫn có thể chọn file ghi âm có sẵn.'
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenMime =
+        candidates.find(
+          (m) =>
+            typeof MediaRecorder.isTypeSupported === 'function' &&
+            MediaRecorder.isTypeSupported(m)
+        ) || '';
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      recChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recChunksRef.current.push(ev.data);
+        }
+      };
+      recorder.onstop = () => {
+        const chunks = recChunksRef.current;
+        if (chunks.length > 0) {
+          const finalType =
+            recorder.mimeType || chosenMime || 'audio/webm';
+          const baseMime = finalType.split(';')[0].trim().toLowerCase();
+          const ext = baseMime.includes('mp4')
+            ? 'm4a'
+            : baseMime.includes('ogg')
+            ? 'ogg'
+            : 'webm';
+          const blob = new Blob(chunks, { type: baseMime });
+          const nextFile = new File([blob], `voice-wish.${ext}`, {
+            type: baseMime,
+          });
+          if (voicePreviewUrlRef.current.startsWith('blob:')) {
+            URL.revokeObjectURL(voicePreviewUrlRef.current);
+          }
+          setVoiceFile(nextFile);
+          setVoicePreviewUrl(URL.createObjectURL(blob));
+        }
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+        }
+        setIsRecordingVoice(false);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+      setRecordingSec(0);
+      setIsRecordingVoice(true);
+
+      const maxSec = COUPLE_MEDIA_CONFIG.maxVoiceDurationSec;
+      recTimerRef.current = window.setInterval(() => {
+        setRecordingSec((prev) => {
+          const next = prev + 1;
+          if (next >= maxSec) {
+            stopVoiceRecorder(false);
+          }
+          return next;
+        });
+      }, 1000);
+    } catch {
+      setVoiceError(
+        'Không truy cập được micro. Hãy cấp quyền Micro cho trình duyệt hoặc chọn file ghi âm sẵn nhé.'
+      );
+    }
+  }
+
+  function handleVoiceFileSelect(e: ChangeEvent<HTMLInputElement>): void {
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+    setVoiceError('');
+    if (file.size > COUPLE_MEDIA_CONFIG.maxVoiceBytes) {
+      setVoiceError('File ghi âm tối đa 4MB (~60 giây).');
+      inputEl.value = '';
+      return;
+    }
+    if (voicePreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(voicePreviewUrl);
+    }
+    setVoiceFile(file);
+    setVoicePreviewUrl(URL.createObjectURL(file));
+    inputEl.value = '';
+  }
+
+  function handleClearVoice(): void {
+    stopVoiceRecorder(true);
+    if (voicePreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(voicePreviewUrl);
+    }
+    setVoiceFile(null);
+    setVoicePreviewUrl('');
+    setRecordingSec(0);
+    setVoiceError('');
+  }
+
   async function handlePhotosSelect(
     e: ChangeEvent<HTMLInputElement>
   ): Promise<void> {
@@ -799,7 +1169,7 @@ export function CoupleCreatorModal({
     setCompressing(true);
 
     try {
-      const remaining = Math.max(0, 10 - photos.length);
+      const remaining = Math.max(0, MAX_UPLOAD_PHOTOS - photos.length);
       const picked = Array.from(fileList).slice(0, remaining);
       const compressed = await Promise.all(
         picked.map((file) => compressImageFile(file))
@@ -828,22 +1198,35 @@ export function CoupleCreatorModal({
     if (removed?.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(removed.previewUrl);
     }
+    if (removed) {
+      setPhotoCaptions((prev) => {
+        const next = { ...prev };
+        delete next[removed.id];
+        return next;
+      });
+    }
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   }
 
   function handleToggleAdvanced(): void {
-    setShowAdvanced((prev) => {
-      const next = !prev;
-      if (next && !unlockAt) {
-        setUnlockAt(getDefaultUnlockDate());
-      }
-      return next;
-    });
+    const next = !showAdvanced;
+    setShowAdvanced(next);
+    if (next) {
+      setUnlockAt(getDefaultUnlockDate());
+    } else {
+      setUnlockAt(null);
+      setPasscode('');
+      setShowUnlockPicker(false);
+    }
   }
 
   async function handleCreate(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (submitting || compressing) return;
+    if (isRecordingVoice) {
+      setError('Hãy bấm "Dừng ghi" trước khi tạo link nhé.');
+      return;
+    }
     setError('');
 
     if (!senderName.trim() || !receiverName.trim()) {
@@ -854,7 +1237,11 @@ export function CoupleCreatorModal({
       setError('Hãy viết lời chúc Giáng Sinh gửi tới người ấy.');
       return;
     }
-    if (passcode.trim() && !/^[a-zA-Z0-9]{4,12}$/.test(passcode.trim())) {
+
+    const activePasscode = showAdvanced ? passcode.trim() : '';
+    const activeUnlockAt = showAdvanced ? unlockAt : null;
+
+    if (activePasscode && !/^[a-zA-Z0-9]{4,12}$/.test(activePasscode)) {
       setError('Mật mã cần dài 4–12 ký tự (chữ hoặc số, không dấu cách).');
       return;
     }
@@ -865,21 +1252,36 @@ export function CoupleCreatorModal({
       formData.append('senderName', senderName.trim());
       formData.append('receiverName', receiverName.trim());
       if (title.trim()) formData.append('title', title.trim());
+      if (anniversaryDate.trim()) {
+        formData.append('anniversaryDate', anniversaryDate.trim());
+      }
       formData.append('message', message.trim());
       formData.append('starColor', starColor);
-      if (passcode.trim()) formData.append('passcode', passcode.trim());
-      if (unlockAt && !Number.isNaN(unlockAt.getTime())) {
-        formData.append('unlockAt', unlockAt.toISOString());
+      if (activePasscode) formData.append('passcode', activePasscode);
+      if (activeUnlockAt && !Number.isNaN(activeUnlockAt.getTime())) {
+        formData.append('unlockAt', activeUnlockAt.toISOString());
       }
 
       if (photos.length) {
         formData.append(
           'photoMeta',
           JSON.stringify(
-            photos.map((p) => ({ title: p.title, aspect: p.aspect }))
+            photos.map((p) => ({
+              title: p.title,
+              aspect: p.aspect,
+              caption: (photoCaptions[p.id] || '').trim(),
+            }))
           )
         );
         photos.forEach((p) => formData.append('photos', p.file));
+      }
+
+      if (customAudioFile) {
+        formData.append('audioFile', customAudioFile);
+      }
+
+      if (voiceFile) {
+        formData.append('voiceFile', voiceFile);
       }
 
       const res = await fetch('/api/rooms', {
@@ -890,6 +1292,7 @@ export function CoupleCreatorModal({
         slug?: string;
         error?: string;
         uploadedPhotoCount?: number;
+        uploadedMediaWarning?: boolean;
       };
 
       if (!res.ok || !data.slug) {
@@ -913,6 +1316,7 @@ export function CoupleCreatorModal({
       setUploadedPhotoWarning(
         photos.length > 0 && (data.uploadedPhotoCount ?? 0) === 0
       );
+      setUploadedMediaWarning(Boolean(data.uploadedMediaWarning));
       setCreatedSlug(data.slug);
       setSubmitting(false);
     } catch {
@@ -1006,7 +1410,7 @@ export function CoupleCreatorModal({
                   </button>
                 </div>
 
-                {passcode.trim() && (
+                {showAdvanced && passcode.trim() && (
                   <p className="modal-hint-note">
                     🔐 Mật mã mở khóa đã đặt: <strong>{passcode.trim()}</strong>{' '}
                     (nhớ gợi ý nhẹ cho người ấy nhé!)
@@ -1017,6 +1421,14 @@ export function CoupleCreatorModal({
                   <p className="modal-notice">
                     ⚠️ Link đã được tạo nhưng ảnh chưa tải lên được Supabase Storage
                     (hãy kiểm tra bucket <code>couple-photos</code> trong Supabase).
+                  </p>
+                )}
+
+                {uploadedMediaWarning && (
+                  <p className="modal-notice">
+                    ⚠️ Link đã được tạo nhưng tệp nhạc/ghi âm chưa tải lên được
+                    Supabase Storage (hãy chạy migration tạo bucket{' '}
+                    <code>couple-media</code>).
                   </p>
                 )}
               </div>
@@ -1070,16 +1482,76 @@ export function CoupleCreatorModal({
               </label>
             </div>
 
-            <label className="field">
-              <span>Tiêu đề không gian (tuỳ chọn)</span>
-              <input
-                type="text"
-                maxLength={WISH_TEXT_LIMITS.roomTitleMax}
-                placeholder="VD: Mùa Giáng Sinh đầu tiên của tụi mình 🎄"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
+            <div className="form-row-2">
+              <label className="field">
+                <span>Tiêu đề không gian (tuỳ chọn)</span>
+                <input
+                  type="text"
+                  maxLength={WISH_TEXT_LIMITS.roomTitleMax}
+                  placeholder="VD: Mùa Giáng Sinh đầu tiên của tụi mình 🎄"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+
+              <div className="field">
+                <span className="field-label">
+                  {COUPLE_EXPERIENCE_LABELS.anniversaryLabel}
+                  {previewDaysTogether !== null && (
+                    <em className="anniversary-inline-badge">
+                      {' '}
+                      • {previewDaysTogether} ngày
+                    </em>
+                  )}
+                </span>
+                <div className="noel-datetime-trigger-row">
+                  <button
+                    type="button"
+                    className="noel-datetime-trigger"
+                    onClick={() => setShowAnniversaryPicker(true)}
+                  >
+                    <span>📅</span>
+                    <span
+                      className={
+                        anniversaryDate
+                          ? 'noel-datetime-value'
+                          : 'noel-datetime-placeholder'
+                      }
+                    >
+                      {anniversaryDate && parseIsoDateOnly(anniversaryDate)
+                        ? formatDateDisplay(parseIsoDateOnly(anniversaryDate)!)
+                        : 'Chọn ngày kỷ niệm...'}
+                    </span>
+                  </button>
+                  {anniversaryDate && (
+                    <button
+                      type="button"
+                      className="noel-datetime-clear"
+                      title="Xoá ngày kỷ niệm"
+                      aria-label="Xoá ngày kỷ niệm"
+                      onClick={() => setAnniversaryDate('')}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {showAnniversaryPicker && (
+              <AnniversaryDateModal
+                initialValue={anniversaryDate}
+                onConfirm={(pickedIso) => {
+                  setAnniversaryDate(pickedIso);
+                  setShowAnniversaryPicker(false);
+                }}
+                onClear={() => {
+                  setAnniversaryDate('');
+                  setShowAnniversaryPicker(false);
+                }}
+                onClose={() => setShowAnniversaryPicker(false)}
               />
-            </label>
+            )}
 
             <label className="field">
               <span>
@@ -1121,8 +1593,8 @@ export function CoupleCreatorModal({
 
             <div className="field">
               <span>
-                Ảnh kỷ niệm treo lên cây thông ({photos.length}/10 ảnh • bấm ảnh
-                để xem lớn)
+                Ảnh kỷ niệm treo lên cây thông ({photos.length}/
+                {MAX_UPLOAD_PHOTOS} ảnh • bấm ảnh để xem lớn)
               </span>
               <PhotoUploadGrid
                 photos={photos}
@@ -1130,6 +1602,157 @@ export function CoupleCreatorModal({
                 onSelectFiles={handlePhotosSelect}
                 onRemovePhoto={removePhoto}
               />
+
+              {photos.length > 0 && (
+                <div className="photo-caption-editor-list">
+                  <span className="photo-caption-editor-hint">
+                    ✍️ Viết ý nghĩa / kỷ niệm riêng cho từng tấm ảnh (sẽ chạy chữ
+                    chậm cạnh lá thư khi người thương mở):
+                  </span>
+                  {photos.map((p, idx) => (
+                    <div className="photo-caption-editor-row" key={p.id}>
+                      <div className="photo-caption-mini-thumb">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.previewUrl} alt={p.title} />
+                        <span>#{idx + 1}</span>
+                      </div>
+                      <AutoGrowTextarea
+                        rows={1}
+                        className="photo-caption-input"
+                        maxLength={COUPLE_MEDIA_CONFIG.photoCaptionMaxLength}
+                        placeholder={COUPLE_EXPERIENCE_LABELS.photoCaptionPlaceholder(
+                          idx + 1
+                        )}
+                        value={photoCaptions[p.id] ?? ''}
+                        onChange={(e) =>
+                          setPhotoCaptions((prev) => ({
+                            ...prev,
+                            [p.id]: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Custom Song (.mp3/.m4a) File Upload Only */}
+            <div className="field">
+              <span>{COUPLE_EXPERIENCE_LABELS.audioSectionTitle}</span>
+              <div className="media-box">
+                <div className="custom-audio-upload-box">
+                  <label className="btn glass btn-sm custom-audio-pick-btn">
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/ogg,audio/wav,.mp3,.m4a,.wav,.ogg"
+                      hidden
+                      onChange={handleCustomAudioChange}
+                    />
+                    🎵{' '}
+                    {customAudioFile
+                      ? 'Đổi tệp nhạc khác'
+                      : 'Chọn tệp nhạc MP3 / M4A (tối đa 8MB)'}
+                  </label>
+                  {customAudioFile && customAudioUrl ? (
+                    <div className="media-preview-strip">
+                      <div className="media-file-meta">
+                        <span className="media-file-name">
+                          🎶 {customAudioFile.name} (
+                          {(customAudioFile.size / (1024 * 1024)).toFixed(2)} MB)
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={handleClearCustomAudio}
+                        >
+                          {COUPLE_EXPERIENCE_LABELS.voiceDeleteBtn}
+                        </button>
+                      </div>
+                      <audio
+                        controls
+                        src={customAudioUrl}
+                        className="media-audio-player"
+                      />
+                    </div>
+                  ) : (
+                    <span className="media-upload-hint">
+                      Nếu không tải tệp nhạc, phòng đôi sẽ tự phát nhạc Giáng
+                      Sinh mặc định.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* In-Browser Voice Message Recorder */}
+            <div className="field">
+              <span>{COUPLE_EXPERIENCE_LABELS.voiceSectionTitle}</span>
+              <div className="media-box">
+                <div className="voice-recorder-controls">
+                  {!isRecordingVoice ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-rose btn-sm"
+                        onClick={handleStartVoiceRecording}
+                      >
+                        {voiceFile
+                          ? COUPLE_EXPERIENCE_LABELS.voiceRetakeBtn
+                          : COUPLE_EXPERIENCE_LABELS.voiceStartBtn}
+                      </button>
+                      <label className="btn glass btn-sm">
+                        <input
+                          type="file"
+                          accept="audio/*,.mp3,.m4a,.webm,.ogg,.wav"
+                          hidden
+                          onChange={handleVoiceFileSelect}
+                        />
+                        📂 Chọn file ghi âm sẵn
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <span className="voice-rec-indicator">
+                        <span className="voice-rec-dot" />
+                        Đang ghi âm: 00:{String(recordingSec).padStart(2, '0')} /
+                        01:00
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-gold btn-sm"
+                        onClick={() => stopVoiceRecorder(false)}
+                      >
+                        {COUPLE_EXPERIENCE_LABELS.voiceStopBtn}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {voiceError && <p className="form-error">{voiceError}</p>}
+
+                {voicePreviewUrl && !isRecordingVoice && (
+                  <div className="media-preview-strip">
+                    <div className="media-file-meta">
+                      <span className="media-file-name">
+                        🎙️ Đã có lời chúc giọng nói
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={handleClearVoice}
+                      >
+                        {COUPLE_EXPERIENCE_LABELS.voiceDeleteBtn}
+                      </button>
+                    </div>
+                    <audio
+                      controls
+                      src={voicePreviewUrl}
+                      className="media-audio-player"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="advanced-toggle-row">
@@ -1221,9 +1844,22 @@ export function CoupleCreatorModal({
                   {COMMON_LABELS.cancel}
                 </button>
                 <button
+                  type="button"
+                  className="btn glass"
+                  disabled={submitting || compressing || message.trim().length < 3}
+                  title={
+                    message.trim().length < 3
+                      ? 'Viết lời chúc trước để xem thử'
+                      : 'Xem trước bức thư & album ảnh kỷ niệm'
+                  }
+                  onClick={() => setShowDraftPreview(true)}
+                >
+                  {COUPLE_EXPERIENCE_LABELS.previewDraftBtn}
+                </button>
+                <button
                   type="submit"
                   className="btn btn-gold"
-                  disabled={submitting || compressing}
+                  disabled={submitting || compressing || isRecordingVoice}
                 >
                   {submitting ? (
                     <>
@@ -1239,10 +1875,50 @@ export function CoupleCreatorModal({
           </form>
         )}
       </div>
+
+      {showDraftPreview &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <WishReaderModal
+            wishes={[
+              {
+                id: 'draft-preview',
+                authorName: senderName.trim() || 'Bạn',
+                recipientName: receiverName.trim() || 'Người thương',
+                message: message.trim(),
+                starColor,
+                isPublic: false,
+                createdAt: new Date().toISOString(),
+              },
+            ]}
+            activeWishId="draft-preview"
+            couplePhotos={photos.map((p) => ({
+              url: p.previewUrl,
+              title: p.title,
+              aspect: p.aspect,
+              caption: (photoCaptions[p.id] || '').trim() || undefined,
+            }))}
+            voiceUrl={voicePreviewUrl || null}
+            anniversaryText={
+              previewDaysTogether !== null
+                ? COUPLE_EXPERIENCE_LABELS.anniversaryBadge(
+                    senderName.trim() || 'Bạn',
+                    receiverName.trim() || 'Người thương',
+                    previewDaysTogether
+                  )
+                : null
+            }
+            isPreview
+            onSelectWish={() => {}}
+            onClose={() => setShowDraftPreview(false)}
+          />,
+          document.body
+        )}
+
       {submitting && (
         <ModalBusyOverlay
           label={
-            photos.length > 0
+            photos.length > 0 || customAudioFile || voiceFile
               ? MODAL_LABELS.coupleCreator.busyWithPhotosOverlay
               : MODAL_LABELS.coupleCreator.busyDefaultOverlay
           }
@@ -1503,37 +2179,132 @@ function WishOpeningFxCanvas({
 interface WishReaderModalProps {
   wishes: WishItem[];
   activeWishId: string;
+  couplePhotos?: CouplePhotoItem[];
+  voiceUrl?: string | null;
+  anniversaryText?: string | null;
+  isPreview?: boolean;
   canDelete?: boolean;
   deletingId?: string | null;
   onDeleteWish?: (id: string) => Promise<void>;
   onSelectWish: (id: string) => void;
   onClose: () => void;
   onOpenReply?: () => void;
+  onVoicePlayStateChange?: (playing: boolean) => void;
+  onTriggerFireworks?: () => void;
 }
 
 export function WishReaderModal({
   wishes,
   activeWishId,
+  couplePhotos,
+  voiceUrl = null,
+  anniversaryText = null,
+  isPreview = false,
   canDelete = false,
   deletingId = null,
   onDeleteWish,
   onSelectWish,
   onClose,
   onOpenReply,
+  onVoicePlayStateChange,
+  onTriggerFireworks,
 }: WishReaderModalProps) {
   const index = Math.max(
     0,
     wishes.findIndex((w) => w.id === activeWishId)
   );
   const wish = wishes[index];
+  const wishId = wish?.id ?? '';
+  const hasPhotoSlideshow = Boolean(couplePhotos && couplePhotos.length > 0);
+  const photoCount = couplePhotos?.length ?? 0;
+
+  // 3-act sequence: 1) Letter writes -> 2) Photos 1..N play sequentially -> 3) Fireworks button appears
+  const [letterDone, setLetterDone] = useState(false);
+  const [letterSkipped, setLetterSkipped] = useState(false);
+  const [photosStarted, setPhotosStarted] = useState(false);
+  const [photosCompleted, setPhotosCompleted] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [mobileView, setMobileView] = useState<'letter' | 'photos'>('letter');
+
+  // Reset full sequence when switching to another wish
+  useEffect(() => {
+    setLetterDone(false);
+    setLetterSkipped(false);
+    setPhotosStarted(false);
+    setPhotosCompleted(false);
+    setSlideIndex(0);
+    setMobileView('letter');
+  }, [wishId]);
+
+  const handleWritingCompleteChange = useCallback(
+    (done: boolean, meta?: { skipped: boolean }) => {
+      if (done) {
+        setLetterDone(true);
+        if (meta?.skipped) {
+          setLetterSkipped(true);
+        }
+      }
+    },
+    []
+  );
+
+  const handleSlideChange = useCallback((idx: number) => {
+    setSlideIndex(idx);
+  }, []);
+
+  const handleAllPhotosPresented = useCallback(() => {
+    setPhotosCompleted(true);
+  }, []);
+
+  const startPhotoAct = useCallback((switchMobileTab = true) => {
+    setPhotosStarted(true);
+    if (switchMobileTab) {
+      setMobileView('photos');
+    }
+  }, []);
+
+  // Automatically transition from Act 1 (Letter) -> Act 2 (Photos 1..N)
+  useEffect(() => {
+    if (!hasPhotoSlideshow || !letterDone || photosStarted) return;
+
+    const isNarrowViewport =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 860px)').matches;
+
+    // On smartphone, if user tapped "Hiện nhanh" to read the full letter at their own pace,
+    // wait for them to tap "Xem N tấm ảnh kỷ niệm →" so the letter isn't yanked away immediately
+    if (letterSkipped && isNarrowViewport) {
+      return;
+    }
+
+    const delayMs = letterSkipped ? 750 : 1800;
+    const timer = window.setTimeout(() => {
+      setPhotosStarted(true);
+      if (isNarrowViewport) {
+        setMobileView('photos');
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [hasPhotoSlideshow, letterDone, letterSkipped, photosStarted]);
+
+  const isDeletingThis = Boolean(wish && deletingId === wish.id);
+  useBusyCursor(isDeletingThis);
+
   if (!wish) return null;
 
   const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
-  const isDeletingThis = deletingId === wish.id;
-  const showDeleteBtn = Boolean(canDelete && onDeleteWish);
-  const showFooter = wishes.length > 1 || showDeleteBtn || Boolean(onOpenReply);
-
-  useBusyCursor(isDeletingThis);
+  const showDeleteBtn = Boolean(canDelete && onDeleteWish && !isPreview);
+  const hasFireworksAction = Boolean(onTriggerFireworks && !isPreview);
+  const showFireworksBtn = Boolean(
+    hasFireworksAction && letterDone && (!hasPhotoSlideshow || photosCompleted)
+  );
+  const showSequenceStatus = hasFireworksAction || hasPhotoSlideshow;
+  const showFooter =
+    wishes.length > 1 ||
+    showDeleteBtn ||
+    Boolean(onOpenReply) ||
+    showSequenceStatus;
 
   function goPrev(): void {
     const prevIdx = (index - 1 + wishes.length) % wishes.length;
@@ -1548,8 +2319,8 @@ export function WishReaderModal({
   return (
     <div
       className={`modal-backdrop wish-reader-backdrop ${
-        isDeletingThis ? 'is-busy' : ''
-      }`}
+        isPreview ? 'wish-reader-preview-backdrop' : ''
+      } ${isDeletingThis ? 'is-busy' : ''}`}
     >
       <WishOpeningFxCanvas
         triggerKey={wish.id}
@@ -1559,7 +2330,9 @@ export function WishReaderModal({
 
       <div
         key={wish.id}
-        className="vintage-letter-shell"
+        className={`vintage-letter-shell ${
+          hasPhotoSlideshow ? 'cinema-split-shell' : ''
+        }`}
         style={
           {
             '--wish-color': colorSpec.hex,
@@ -1571,20 +2344,70 @@ export function WishReaderModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="vintage-letter-topbar">
-          <div className="wish-star-pill glass" style={{ borderColor: `${colorSpec.hex}aa` }}>
-            <span
-              className="color-dot"
-              style={{
-                background: colorSpec.hex,
-                boxShadow: `0 0 12px ${colorSpec.glowHex}`,
-              }}
-            />
-            <span>
-              {wishes.length > 1
-                ? MODAL_LABELS.wishReader.letterCounter(index + 1, wishes.length)
-                : MODAL_LABELS.wishReader.singleLetterBadge}
-            </span>
+          <div className="vintage-topbar-left">
+            <div
+              className="wish-star-pill glass"
+              style={{ borderColor: `${colorSpec.hex}aa` }}
+            >
+              <span
+                className="color-dot"
+                style={{
+                  background: colorSpec.hex,
+                  boxShadow: `0 0 12px ${colorSpec.glowHex}`,
+                }}
+              />
+              <span>
+                {isPreview
+                  ? '👁️ Xem trước món quà'
+                  : wishes.length > 1
+                  ? MODAL_LABELS.wishReader.letterCounter(
+                      index + 1,
+                      wishes.length
+                    )
+                  : MODAL_LABELS.wishReader.singleLetterBadge}
+              </span>
+            </div>
+
+            {!hasPhotoSlideshow && anniversaryText && (
+              <span className="wish-anniversary-chip glass">
+                {anniversaryText}
+              </span>
+            )}
           </div>
+
+          {hasPhotoSlideshow && (
+            <div
+              className="cinema-mobile-tabs"
+              role="tablist"
+              aria-label="Chế độ xem trên điện thoại"
+            >
+              <button
+                type="button"
+                className={`cinema-mobile-tab ${
+                  mobileView === 'letter' ? 'active' : ''
+                }`}
+                onClick={() => setMobileView('letter')}
+              >
+                {COUPLE_EXPERIENCE_LABELS.mobileTabLetter}
+              </button>
+              <button
+                type="button"
+                className={`cinema-mobile-tab ${
+                  mobileView === 'photos' ? 'active' : ''
+                } ${photosStarted && !photosCompleted ? 'is-live' : ''}`}
+                onClick={() => {
+                  if (letterDone && !photosStarted) {
+                    startPhotoAct(true);
+                  } else {
+                    setMobileView('photos');
+                  }
+                }}
+              >
+                {COUPLE_EXPERIENCE_LABELS.mobileTabPhotos}
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             className="modal-close vintage-close-btn"
@@ -1598,24 +2421,71 @@ export function WishReaderModal({
           </button>
         </div>
 
-        <VintageLetterPaper
-          wishId={wish.id}
-          authorName={wish.authorName}
-          recipientName={wish.recipientName}
-          message={wish.message}
-          dateLabel={wish.createdAt ? formatVietnameseDate(wish.createdAt) : ''}
-          accentColor={colorSpec.hex}
-          accentGlow={colorSpec.glowHex}
-        />
+        {hasPhotoSlideshow && couplePhotos ? (
+          <div className={`cinema-split-grid mobile-view-${mobileView}`}>
+            <div className="cinema-photo-pane">
+              <PhotoMemorySlideshow
+                photos={couplePhotos}
+                accentColor={colorSpec.hex}
+                accentGlow={colorSpec.glowHex}
+                anniversaryText={anniversaryText}
+                active={photosStarted}
+                onReturnToLetter={() => setMobileView('letter')}
+                onSlideChange={handleSlideChange}
+                onAllPhotosPresented={handleAllPhotosPresented}
+              />
+            </div>
+
+            <div className="cinema-letter-pane">
+              <VintageLetterPaper
+                wishId={wish.id}
+                authorName={wish.authorName}
+                recipientName={wish.recipientName}
+                message={wish.message}
+                dateLabel={
+                  wish.createdAt ? formatVietnameseDate(wish.createdAt) : ''
+                }
+                accentColor={colorSpec.hex}
+                accentGlow={colorSpec.glowHex}
+                voiceUrl={voiceUrl}
+                onVoicePlayStateChange={onVoicePlayStateChange}
+                onWritingCompleteChange={handleWritingCompleteChange}
+              />
+            </div>
+          </div>
+        ) : (
+          <VintageLetterPaper
+            wishId={wish.id}
+            authorName={wish.authorName}
+            recipientName={wish.recipientName}
+            message={wish.message}
+            dateLabel={
+              wish.createdAt ? formatVietnameseDate(wish.createdAt) : ''
+            }
+            accentColor={colorSpec.hex}
+            accentGlow={colorSpec.glowHex}
+            voiceUrl={voiceUrl}
+            onVoicePlayStateChange={onVoicePlayStateChange}
+            onWritingCompleteChange={handleWritingCompleteChange}
+          />
+        )}
 
         {showFooter && (
           <div className="wish-reader-footer vintage-letter-footer wish-reveal-3">
             {wishes.length > 1 ? (
               <div className="wish-nav-group">
-                <button type="button" className="btn glass btn-sm" onClick={goPrev}>
+                <button
+                  type="button"
+                  className="btn glass btn-sm"
+                  onClick={goPrev}
+                >
                   {MODAL_LABELS.wishReader.prevBtn}
                 </button>
-                <button type="button" className="btn glass btn-sm" onClick={goNext}>
+                <button
+                  type="button"
+                  className="btn glass btn-sm"
+                  onClick={goNext}
+                >
                   {MODAL_LABELS.wishReader.nextBtn}
                 </button>
               </div>
@@ -1624,6 +2494,48 @@ export function WishReaderModal({
             )}
 
             <div className="wish-footer-actions">
+              {showFireworksBtn && onTriggerFireworks ? (
+                <button
+                  type="button"
+                  className="btn btn-rose btn-sm fireworks-cta-btn"
+                  onClick={() => {
+                    onClose();
+                    onTriggerFireworks();
+                  }}
+                >
+                  {COUPLE_EXPERIENCE_LABELS.fireworksBtn}
+                </button>
+              ) : hasPhotoSlideshow ? (
+                !letterDone ? (
+                  <span className="wish-footer-writing-hint">
+                    {COUPLE_EXPERIENCE_LABELS.stepLetterWriting}
+                  </span>
+                ) : !photosStarted ? (
+                  <button
+                    type="button"
+                    className="btn btn-gold btn-sm fireworks-cta-btn"
+                    onClick={() => startPhotoAct(true)}
+                  >
+                    {COUPLE_EXPERIENCE_LABELS.stepStartPhotosBtn(photoCount)}
+                  </button>
+                ) : !photosCompleted ? (
+                  <span className="wish-footer-writing-hint">
+                    {COUPLE_EXPERIENCE_LABELS.stepPhotosPlaying(
+                      slideIndex + 1,
+                      photoCount
+                    )}
+                  </span>
+                ) : isPreview ? (
+                  <span className="wish-footer-writing-hint">
+                    {COUPLE_EXPERIENCE_LABELS.stepPreviewDoneHint(photoCount)}
+                  </span>
+                ) : null
+              ) : hasFireworksAction ? (
+                <span className="wish-footer-writing-hint">
+                  {COUPLE_EXPERIENCE_LABELS.stepLetterOnlyWriting}
+                </span>
+              ) : null}
+
               {showDeleteBtn && onDeleteWish && (
                 <button
                   type="button"

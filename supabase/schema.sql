@@ -14,6 +14,9 @@ create table if not exists public.couple_rooms (
   passcode_hash text,
   unlock_at timestamptz,
   photo_urls jsonb not null default '[]'::jsonb,
+  audio_url text,
+  voice_url text,
+  anniversary_date date,
   created_at timestamptz not null default now()
 );
 
@@ -66,6 +69,37 @@ create policy "Public read couple photos"
   on storage.objects for select
   to public
   using (bucket_id = 'couple-photos');
+
+-- 5b. Storage bucket for custom couple songs & voice recordings
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'couple-media',
+  'couple-media',
+  true,
+  10485760,
+  array[
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/mp4',
+    'audio/x-m4a',
+    'audio/m4a',
+    'audio/aac',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/webm',
+    'audio/ogg'
+  ]
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public read couple media" on storage.objects;
+create policy "Public read couple media"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'couple-media');
 
 -- 6. Persistent sliding-window rate-limit events (anti-spam across serverless instances)
 create table if not exists public.rate_limit_events (

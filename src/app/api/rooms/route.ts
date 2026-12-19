@@ -25,7 +25,10 @@ import {
   mapRoomRow,
   mapWishRow,
 } from '../../../lib/roomDb';
-import { PHOTO_FRAME_CONFIG } from '../../../config/constants';
+import {
+  COUPLE_MEDIA_CONFIG,
+  PHOTO_FRAME_CONFIG,
+} from '../../../config/constants';
 import {
   type CouplePhotoItem,
   WISH_TEXT_LIMITS,
@@ -36,7 +39,58 @@ export const dynamic = 'force-dynamic';
 
 const MAX_PHOTOS_PER_ROOM = PHOTO_FRAME_CONFIG.maxUploadPhotos;
 const MAX_PHOTO_BYTES = PHOTO_FRAME_CONFIG.maxPhotoBytes;
+const MAX_AUDIO_BYTES = COUPLE_MEDIA_CONFIG.maxAudioBytes;
+const MAX_VOICE_BYTES = COUPLE_MEDIA_CONFIG.maxVoiceBytes;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_AUDIO_MIME = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/m4a',
+  'audio/aac',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/webm',
+  'audio/ogg',
+]);
+
+function normalizeAudioMime(file: File): { mime: string; ext: string } | null {
+  const base = (file.type || '').split(';')[0].trim().toLowerCase();
+  const lowerName = (file.name || '').toLowerCase();
+  const mimeMap: Record<string, { mime: string; ext: string }> = {
+    'audio/mpeg': { mime: 'audio/mpeg', ext: 'mp3' },
+    'audio/mp3': { mime: 'audio/mpeg', ext: 'mp3' },
+    'audio/mp4': { mime: 'audio/mp4', ext: 'm4a' },
+    'audio/x-m4a': { mime: 'audio/mp4', ext: 'm4a' },
+    'audio/m4a': { mime: 'audio/mp4', ext: 'm4a' },
+    'audio/aac': { mime: 'audio/aac', ext: 'aac' },
+    'audio/wav': { mime: 'audio/wav', ext: 'wav' },
+    'audio/x-wav': { mime: 'audio/wav', ext: 'wav' },
+    'audio/webm': { mime: 'audio/webm', ext: 'webm' },
+    'audio/ogg': { mime: 'audio/ogg', ext: 'ogg' },
+  };
+  if (ALLOWED_AUDIO_MIME.has(base) && mimeMap[base]) {
+    return mimeMap[base];
+  }
+  if (lowerName.endsWith('.mp3')) return { mime: 'audio/mpeg', ext: 'mp3' };
+  if (lowerName.endsWith('.m4a') || lowerName.endsWith('.mp4'))
+    return { mime: 'audio/mp4', ext: 'm4a' };
+  if (lowerName.endsWith('.aac')) return { mime: 'audio/aac', ext: 'aac' };
+  if (lowerName.endsWith('.wav')) return { mime: 'audio/wav', ext: 'wav' };
+  if (lowerName.endsWith('.webm')) return { mime: 'audio/webm', ext: 'webm' };
+  if (lowerName.endsWith('.ogg')) return { mime: 'audio/ogg', ext: 'ogg' };
+  return null;
+}
+
+function sanitizeAnniversaryDate(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const parsed = new Date(`${trimmed}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return trimmed;
+}
 
 export async function POST(req: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -70,8 +124,11 @@ export async function POST(req: NextRequest) {
   let starColorRaw: unknown = 'rose';
   let passcodeRaw = '';
   let unlockAtRaw = '';
+  let anniversaryDateRaw = '';
   const photoFiles: File[] = [];
-  let photoMeta: Array<{ title?: string; aspect?: number }> = [];
+  let photoMeta: Array<{ title?: string; aspect?: number; caption?: string }> = [];
+  let audioFile: File | null = null;
+  let voiceFile: File | null = null;
 
   try {
     if (contentType.includes('multipart/form-data')) {
@@ -94,6 +151,7 @@ export async function POST(req: NextRequest) {
       starColorRaw = formData.get('starColor');
       passcodeRaw = sanitizeText(formData.get('passcode'), 12);
       unlockAtRaw = sanitizeText(formData.get('unlockAt'), 40);
+      anniversaryDateRaw = sanitizeText(formData.get('anniversaryDate'), 20);
 
       const metaStr = formData.get('photoMeta');
       if (typeof metaStr === 'string' && metaStr.trim()) {
@@ -113,6 +171,16 @@ export async function POST(req: NextRequest) {
           photoFiles.push(entry);
         }
       }
+
+      const rawAudio = formData.get('audioFile');
+      if (rawAudio instanceof File && rawAudio.size > 0) {
+        audioFile = rawAudio;
+      }
+
+      const rawVoice = formData.get('voiceFile');
+      if (rawVoice instanceof File && rawVoice.size > 0) {
+        voiceFile = rawVoice;
+      }
     } else {
       const body = (await req.json()) as Record<string, unknown>;
       senderName = sanitizeText(body.senderName, WISH_TEXT_LIMITS.nameMax);
@@ -126,6 +194,7 @@ export async function POST(req: NextRequest) {
       starColorRaw = body.starColor;
       passcodeRaw = sanitizeText(body.passcode, 12);
       unlockAtRaw = sanitizeText(body.unlockAt, 40);
+      anniversaryDateRaw = sanitizeText(body.anniversaryDate, 20);
     }
   } catch {
     return NextResponse.json(
@@ -189,6 +258,42 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  let normalizedAudio: { mime: string; ext: string } | null = null;
+  if (audioFile) {
+    normalizedAudio = normalizeAudioMime(audioFile);
+    if (!normalizedAudio) {
+      return NextResponse.json(
+        { error: 'File nhạc nền chỉ hỗ trợ MP3, M4A, AAC, WAV, OGG hoặc WebM.' },
+        { status: 400 }
+      );
+    }
+    if (audioFile.size > MAX_AUDIO_BYTES) {
+      return NextResponse.json(
+        { error: 'File nhạc nền tối đa 8MB để tải mượt trên điện thoại nhé.' },
+        { status: 400 }
+      );
+    }
+  }
+
+  let normalizedVoice: { mime: string; ext: string } | null = null;
+  if (voiceFile) {
+    normalizedVoice = normalizeAudioMime(voiceFile);
+    if (!normalizedVoice) {
+      return NextResponse.json(
+        { error: 'Định dạng file ghi âm giọng nói chưa được hỗ trợ.' },
+        { status: 400 }
+      );
+    }
+    if (voiceFile.size > MAX_VOICE_BYTES) {
+      return NextResponse.json(
+        { error: 'Bản ghi âm giọng nói tối đa 4MB (~60 giây).' },
+        { status: 400 }
+      );
+    }
+  }
+
+  const anniversaryDate = sanitizeAnniversaryDate(anniversaryDateRaw);
+
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return NextResponse.json(
@@ -244,33 +349,104 @@ export async function POST(req: NextRequest) {
         meta.aspect < 4
           ? meta.aspect
           : 0.8;
+      const cleanCaption = sanitizeMultilineText(
+        meta?.caption,
+        COUPLE_MEDIA_CONFIG.photoCaptionMaxLength
+      );
 
       uploadedPhotos.push({
         url: pubData.publicUrl,
         title: cleanTitle,
         aspect,
+        ...(cleanCaption ? { caption: cleanCaption } : {}),
       });
     }
   }
 
+  // Upload optional custom song (.mp3/.m4a) & voice recording to 'couple-media' bucket
+  let finalAudioUrl: string | null = null;
+  let uploadedAudioFailed = false;
+  if (audioFile && normalizedAudio) {
+    const audioPath = `${slug}/bgm-${crypto.randomUUID()}.${normalizedAudio.ext}`;
+    const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
+    const { error: audioErr } = await supabase.storage
+      .from('couple-media')
+      .upload(audioPath, audioBuffer, {
+        contentType: normalizedAudio.mime,
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (audioErr) {
+      console.error('[POST /api/rooms] audio upload failed:', audioErr.message);
+      uploadedAudioFailed = true;
+    } else {
+      const { data: audioPub } = supabase.storage
+        .from('couple-media')
+        .getPublicUrl(audioPath);
+      if (audioPub?.publicUrl) {
+        finalAudioUrl = audioPub.publicUrl;
+      }
+    }
+  }
+
+  let finalVoiceUrl: string | null = null;
+  let uploadedVoiceFailed = false;
+  if (voiceFile && normalizedVoice) {
+    const voicePath = `${slug}/voice-${crypto.randomUUID()}.${normalizedVoice.ext}`;
+    const voiceBuffer = Buffer.from(await voiceFile.arrayBuffer());
+    const { error: voiceErr } = await supabase.storage
+      .from('couple-media')
+      .upload(voicePath, voiceBuffer, {
+        contentType: normalizedVoice.mime,
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (voiceErr) {
+      console.error('[POST /api/rooms] voice upload failed:', voiceErr.message);
+      uploadedVoiceFailed = true;
+    } else {
+      const { data: voicePub } = supabase.storage
+        .from('couple-media')
+        .getPublicUrl(voicePath);
+      if (voicePub?.publicUrl) {
+        finalVoiceUrl = voicePub.publicUrl;
+      }
+    }
+  }
+
+  const insertPayload: Record<string, unknown> = {
+    slug,
+    sender_name: senderName,
+    receiver_name: receiverName,
+    title,
+    passcode_hash: passcodeHash,
+    unlock_at: unlockAtIso,
+    photo_urls: uploadedPhotos,
+  };
+  if (finalAudioUrl) insertPayload.audio_url = finalAudioUrl;
+  if (finalVoiceUrl) insertPayload.voice_url = finalVoiceUrl;
+  if (anniversaryDate) insertPayload.anniversary_date = anniversaryDate;
+
   const { data: roomData, error: roomError } = await supabase
     .from('couple_rooms')
-    .insert({
-      slug,
-      sender_name: senderName,
-      receiver_name: receiverName,
-      title,
-      passcode_hash: passcodeHash,
-      unlock_at: unlockAtIso,
-      photo_urls: uploadedPhotos,
-    })
+    .insert(insertPayload)
     .select('*')
     .single();
 
   if (roomError || !roomData) {
     console.error('[POST /api/rooms] insert room failed:', roomError?.message);
+    const missingColumn =
+      roomError?.message?.includes('audio_url') ||
+      roomError?.message?.includes('voice_url') ||
+      roomError?.message?.includes('anniversary_date');
     return NextResponse.json(
-      { error: 'Không thể tạo không gian cặp đôi. Kiểm tra lại SQL schema trên Supabase.' },
+      {
+        error: missingColumn
+          ? 'Bạn cần chạy file SQL migration supabase/migrations/20261219_couple_experience_upgrade.sql trong Supabase SQL Editor để thêm cột nhạc/ghi âm/ngày kỷ niệm.'
+          : 'Không thể tạo không gian cặp đôi. Kiểm tra lại SQL schema trên Supabase.',
+      },
       { status: 500 }
     );
   }
@@ -304,6 +480,7 @@ export async function POST(req: NextRequest) {
       room: mapRoomRow(roomRow),
       wish: wishData ? mapWishRow(wishData as DbWishRow) : null,
       uploadedPhotoCount: uploadedPhotos.length,
+      uploadedMediaWarning: uploadedAudioFailed || uploadedVoiceFailed,
     },
     { status: 201 }
   );

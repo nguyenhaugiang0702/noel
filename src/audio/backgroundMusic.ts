@@ -9,6 +9,7 @@ export interface BackgroundMusicController {
   getTrackIndex: () => number;
   getTrackCount: () => number;
   setTracks: (nextTracks: readonly string[]) => Promise<boolean>;
+  setVolumeMultiplier: (multiplier: number) => void;
   play: () => Promise<boolean>;
   nextTrack: () => Promise<boolean>;
   pause: () => void;
@@ -29,16 +30,31 @@ export function createBackgroundMusic(
   let wantPlaying = false;
   let disposed = false;
   let fadeTimer: ReturnType<typeof setInterval> | null = null;
+  let volumeMultiplier = 1;
 
-  const clampedTarget = Math.min(1, Math.max(0, targetVolume));
+  const baseTarget = Math.min(1, Math.max(0, targetVolume));
+  const getEffectiveTarget = () =>
+    Math.min(1, Math.max(0, baseTarget * volumeMultiplier));
   const audio = typeof Audio !== 'undefined' ? new Audio() : null;
 
   if (audio) {
     audio.preload = 'auto';
     audio.volume = 0;
+    audio.setAttribute('playsinline', '');
     audio.loop = tracks.length <= 1;
     if (tracks.length > 0) {
       audio.src = tracks[0];
+    }
+  }
+
+  function syncLoopFlag(): void {
+    if (!audio) return;
+    const shouldLoopSingle = tracks.length <= 1;
+    audio.loop = shouldLoopSingle;
+    if (shouldLoopSingle) {
+      audio.setAttribute('loop', '');
+    } else {
+      audio.removeAttribute('loop');
     }
   }
 
@@ -49,12 +65,11 @@ export function createBackgroundMusic(
     }
   }
 
-  function startFadeIn(): void {
+  function fadeToVolume(destVolume: number, durationMs: number): void {
     if (!audio || disposed) return;
     clearFade();
-    const startVolume = Math.min(0.02, clampedTarget);
-    audio.volume = startVolume;
-    const durationMs = AUDIO_CONFIG.fadeInDurationMs;
+    const startVolume = audio.volume;
+    const clampedDest = Math.min(1, Math.max(0, destVolume));
     const stepMs = 40;
     const totalSteps = Math.max(1, Math.round(durationMs / stepMs));
     let step = 0;
@@ -66,19 +81,68 @@ export function createBackgroundMusic(
       }
       step += 1;
       const progress = Math.min(1, step / totalSteps);
-      audio.volume = startVolume + (clampedTarget - startVolume) * progress;
+      audio.volume = startVolume + (clampedDest - startVolume) * progress;
       if (progress >= 1) {
         clearFade();
       }
     }, stepMs);
   }
 
+  function startFadeIn(): void {
+    if (!audio || disposed) return;
+    const effective = getEffectiveTarget();
+    audio.volume = Math.min(0.02, effective);
+    fadeToVolume(effective, AUDIO_CONFIG.fadeInDurationMs);
+  }
+
+  function setVolumeMultiplier(multiplier: number): void {
+    volumeMultiplier = Math.min(1, Math.max(0, multiplier));
+    if (audio && !disposed && wantPlaying && !audio.paused) {
+      fadeToVolume(getEffectiveTarget(), 320);
+    }
+  }
+
+  function safeResetTime(): void {
+    if (!audio) return;
+    try {
+      audio.currentTime = 0;
+    } catch {
+      // Ignore seek errors before media metadata is ready
+    }
+  }
+
+  async function replaySingleTrack(): Promise<boolean> {
+    if (disposed || !audio || !wantPlaying || tracks.length === 0) return false;
+    syncLoopFlag();
+    safeResetTime();
+    if (audio.readyState < 2) {
+      audio.load();
+    }
+    try {
+      audio.volume = getEffectiveTarget();
+      await audio.play();
+      if (disposed || !wantPlaying) {
+        audio.pause();
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function handleEnded(): void {
-    if (disposed || !audio || !wantPlaying || tracks.length <= 1) return;
+    if (disposed || !audio || !wantPlaying || tracks.length === 0) return;
+    // Guaranteed single-track replay fallback (handles mobile/WebView browsers where
+    // native audio.loop can still fire 'ended' on remote MP3/M4A URLs)
+    if (tracks.length === 1) {
+      void replaySingleTrack();
+      return;
+    }
     trackIndex = (trackIndex + 1) % tracks.length;
     onTrackChange?.(trackIndex);
     audio.src = tracks[trackIndex];
-    audio.currentTime = 0;
+    safeResetTime();
     void play();
   }
 
@@ -91,6 +155,7 @@ export function createBackgroundMusic(
     wantPlaying = true;
     if (tracks.length === 0) return false;
 
+    syncLoopFlag();
     const targetTrack = tracks[trackIndex] ?? tracks[0];
     if (!audio.getAttribute('src')) {
       audio.src = targetTrack;
@@ -122,13 +187,15 @@ export function createBackgroundMusic(
       if (!audio.paused) audio.pause();
       audio.removeAttribute('src');
       audio.load();
+      syncLoopFlag();
       trackIndex = 0;
       onTrackChange?.(0);
       return false;
     }
 
-    audio.loop = tracks.length <= 1;
+    syncLoopFlag();
 
+    let srcChanged = false;
     const keptIdx = prevUrl ? tracks.indexOf(prevUrl) : -1;
     if (keptIdx !== -1) {
       trackIndex = keptIdx;
@@ -136,11 +203,14 @@ export function createBackgroundMusic(
     } else {
       trackIndex = 0;
       onTrackChange?.(0);
+      clearFade();
       audio.src = tracks[0];
-      audio.currentTime = 0;
+      safeResetTime();
+      audio.load();
+      srcChanged = true;
     }
 
-    if (wantPlaying && audio.paused) {
+    if (wantPlaying && (srcChanged || audio.paused)) {
       return play();
     }
 
@@ -149,6 +219,7 @@ export function createBackgroundMusic(
 
   async function nextTrack(): Promise<boolean> {
     if (disposed || !audio || tracks.length === 0) return false;
+    syncLoopFlag();
     if (tracks.length > 1) {
       trackIndex = (trackIndex + 1) % tracks.length;
       onTrackChange?.(trackIndex);
@@ -156,7 +227,7 @@ export function createBackgroundMusic(
     } else if (!audio.getAttribute('src')) {
       audio.src = tracks[0];
     }
-    audio.currentTime = 0;
+    safeResetTime();
     return play();
   }
 
@@ -184,6 +255,7 @@ export function createBackgroundMusic(
     getTrackIndex: () => trackIndex,
     getTrackCount: () => tracks.length,
     setTracks,
+    setVolumeMultiplier,
     play,
     nextTrack,
     pause,

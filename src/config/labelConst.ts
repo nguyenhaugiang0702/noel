@@ -255,3 +255,55 @@ export const VINTAGE_LETTER_LABELS = {
   /** Nút chạy lại hiệu ứng bút lông ngỗng viết thư từ đầu */
   replayBtn: '🪶 Viết lại',
 } as const;
+
+/* ============================================================================
+ * 7. TRẢI NGHIỆM ĐIỆN ẢNH PHÒNG ĐÔI (Album Ảnh + Nhạc Riêng + Ghi Âm + Pháo Hoa)
+ * ========================================================================== */
+export const COUPLE_EXPERIENCE_LABELS = {
+  /** Nút nổi ở đáy màn hình 3D mời người nhận mở bức thư */
+  openLetterCta: (senderName: string, receiverName: string) =>
+    `💌 Mở bức thư ${senderName} gửi ${receiverName}`,
+  /** Huy hiệu đếm số ngày yêu nhau */
+  anniversaryBadge: (senderName: string, receiverName: string, days: number) =>
+    `❤️ ${senderName} & ${receiverName} • ${days} ngày bên nhau`,
+  /** Nút bắn pháo hoa sau khi cây bút viết xong chữ ký cuối thư */
+  fireworksBtn: '🎆 Thắp pháo hoa đêm Noel',
+  /** Tiêu đề khối tải nhạc nền riêng trong modal tạo link đôi */
+  audioSectionTitle: '🎵 Tải tệp nhạc nền riêng (.mp3 / .m4a, tuỳ chọn)',
+  /** Tiêu đề khối ghi âm giọng nói */
+  voiceSectionTitle: '🎙️ Ghi âm lời chúc giọng nói (tối đa 60s, tuỳ chọn)',
+  voiceStartBtn: '🎙️ Bắt đầu ghi âm',
+  voiceStopBtn: '⏹ Dừng ghi',
+  voiceRetakeBtn: '🔄 Ghi lại',
+  voiceDeleteBtn: '🗑️ Xóa',
+  voicePlayerTitle: (senderName: string) =>
+    `🎧 Nghe lời chúc giọng nói từ ${senderName}`,
+  /** Nhãn ngày bắt đầu yêu nhau */
+  anniversaryLabel: '❤️ Ngày bắt đầu yêu nhau (tuỳ chọn)',
+  /** Nhãn viết ý nghĩa từng ảnh */
+  photoCaptionPlaceholder: (index: number) =>
+    `Viết ý nghĩa / kỷ niệm của tấm ảnh #${index} (tuỳ chọn)...`,
+  /** Nút xem trước bản nháp trước khi tạo link */
+  previewDraftBtn: '👁️ Xem trước',
+  /** Tab chuyển đổi gọn trên mobile khi mở màn hình thư + album ảnh */
+  mobileTabPhotos: '📷 Kỷ niệm',
+  mobileTabLetter: '📜 Bức thư',
+  /** Tiêu đề nhỏ trên khung Polaroid slideshow */
+  slideshowHeader: 'Kỷ niệm của chúng mình',
+  slideshowDefaultCaption: 'Khoảnh khắc ấm áp mùa Giáng Sinh cùng nhau ✨',
+  /** Màn chờ album ảnh trong lúc bức thư đang được viết ở Bước 1 */
+  albumWaitingTitle: (count: number) => `Album ${count} khoảnh khắc kỷ niệm`,
+  albumWaitingSubtitle:
+    'Hãy đọc trọn bức thư trước nhé — từng tấm ảnh sẽ lần lượt hiện ra ngay khi nét bút cuối cùng dừng lại ✨',
+  albumReturnToLetterBtn: '← Quay lại đọc bức thư',
+  /** Nhãn tiến trình 3 hồi ở thanh footer dưới modal đọc thư */
+  stepLetterWriting:
+    '✒️ Bước 1/2: Bút đang viết bức thư... (chạm trang giấy để hiện nhanh)',
+  stepLetterOnlyWriting:
+    '✒️ Bút đang viết thư... (chạm trang giấy để hiện nhanh)',
+  stepStartPhotosBtn: (count: number) => `🎞️ Xem ${count} tấm ảnh kỷ niệm →`,
+  stepPhotosPlaying: (current: number, total: number) =>
+    `🎞️ Bước 2/2: Đang trình chiếu kỷ niệm ${current}/${total}...`,
+  stepPreviewDoneHint: (count: number) =>
+    `✨ Đã trình chiếu xong thư & ${count} kỷ niệm (nút pháo hoa sẽ hiện ở link thật)`,
+} as const;

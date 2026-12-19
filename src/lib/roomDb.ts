@@ -16,6 +16,9 @@ export interface DbCoupleRoomRow {
   passcode_hash: string | null;
   unlock_at: string | null;
   photo_urls: unknown;
+  audio_url?: string | null;
+  voice_url?: string | null;
+  anniversary_date?: string | null;
   created_at: string;
 }
 
@@ -40,14 +43,30 @@ export function parsePhotoUrls(raw: unknown): CouplePhotoItem[] {
       'url' in entry &&
       typeof (entry as { url?: unknown }).url === 'string'
     ) {
-      const e = entry as { url: string; title?: unknown; aspect?: unknown };
+      const e = entry as {
+        url: string;
+        title?: unknown;
+        aspect?: unknown;
+        caption?: unknown;
+      };
+      const caption =
+        typeof e.caption === 'string' && e.caption.trim()
+          ? e.caption.trim()
+          : undefined;
       items.push({
         url: e.url,
-        title: typeof e.title === 'string' && e.title.trim() ? e.title.trim() : 'Kỷ niệm Giáng Sinh',
+        title:
+          typeof e.title === 'string' && e.title.trim()
+            ? e.title.trim()
+            : 'Kỷ niệm Giáng Sinh',
         aspect:
-          typeof e.aspect === 'number' && Number.isFinite(e.aspect) && e.aspect > 0.2 && e.aspect < 4
+          typeof e.aspect === 'number' &&
+          Number.isFinite(e.aspect) &&
+          e.aspect > 0.2 &&
+          e.aspect < 4
             ? e.aspect
             : 0.8,
+        ...(caption ? { caption } : {}),
       });
     }
   }
@@ -63,6 +82,18 @@ export function mapRoomRow(row: DbCoupleRoomRow): CoupleRoomSummary {
     hasPasscode: Boolean(row.passcode_hash),
     unlockAt: row.unlock_at,
     photoUrls: parsePhotoUrls(row.photo_urls),
+    audioUrl:
+      typeof row.audio_url === 'string' && row.audio_url.trim()
+        ? row.audio_url.trim()
+        : null,
+    voiceUrl:
+      typeof row.voice_url === 'string' && row.voice_url.trim()
+        ? row.voice_url.trim()
+        : null,
+    anniversaryDate:
+      typeof row.anniversary_date === 'string' && row.anniversary_date.trim()
+        ? row.anniversary_date.trim()
+        : null,
     createdAt: row.created_at,
   };
 }

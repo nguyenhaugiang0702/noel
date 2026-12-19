@@ -8,6 +8,7 @@ export interface ChristmasChime {
   playPinchClose: () => void;
   playWishLaunch: () => void;
   playWishOpen: () => void;
+  playFireworkBurst: () => void;
   dispose: () => void;
 }
 
@@ -105,6 +106,16 @@ export function createChristmasChime(): ChristmasChime {
       playNote(987.77, 0.06, 0.48, 0.055);
       playNote(1174.66, 0.12, 0.52, 0.055);
       playNote(1567.98, 0.2, 0.72, 0.045);
+    },
+    playFireworkBurst: () => {
+      // Celebratory sparkling Christmas firework fanfare
+      playNote(523.25, 0, 0.35, 0.06);
+      playNote(659.25, 0.07, 0.38, 0.06);
+      playNote(783.99, 0.14, 0.45, 0.065);
+      playNote(1046.5, 0.22, 0.65, 0.07);
+      playNote(1318.51, 0.34, 0.75, 0.055);
+      playNote(1567.98, 0.48, 0.9, 0.05);
+      playNote(2093.0, 0.64, 0.95, 0.04);
     },
     dispose: () => {
       enabled = false;

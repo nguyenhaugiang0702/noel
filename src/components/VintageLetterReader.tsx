@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VINTAGE_LETTER_CONFIG } from '../config/constants';
-import { VINTAGE_LETTER_LABELS } from '../config/labelConst';
+import {
+  COUPLE_EXPERIENCE_LABELS,
+  VINTAGE_LETTER_LABELS,
+} from '../config/labelConst';
 
 interface VintageLetterPaperProps {
   wishId: string;
@@ -12,6 +15,9 @@ interface VintageLetterPaperProps {
   dateLabel: string;
   accentColor: string;
   accentGlow: string;
+  voiceUrl?: string | null;
+  onVoicePlayStateChange?: (playing: boolean) => void;
+  onWritingCompleteChange?: (done: boolean, meta?: { skipped: boolean }) => void;
 }
 
 interface QuillSparkle {
@@ -205,6 +211,9 @@ export default function VintageLetterPaper({
   dateLabel,
   accentColor,
   accentGlow,
+  voiceUrl,
+  onVoicePlayStateChange,
+  onWritingCompleteChange,
 }: VintageLetterPaperProps) {
   const salutation = recipientName
     ? VINTAGE_LETTER_LABELS.salutationWithRecipient(recipientName)
@@ -216,6 +225,12 @@ export default function VintageLetterPaper({
   const [replayNonce, setReplayNonce] = useState(0);
   const [sparkles, setSparkles] = useState<QuillSparkle[]>([]);
 
+  // Voice message inline player state
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceTime, setVoiceTime] = useState(0);
+  const [voiceDuration, setVoiceDuration] = useState(0);
+
   const paperRef = useRef<HTMLDivElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const caretRef = useRef<HTMLSpanElement | null>(null);
@@ -224,12 +239,50 @@ export default function VintageLetterPaper({
   const shadowElRef = useRef<HTMLDivElement | null>(null);
 
   const userScrolledRef = useRef(false);
+  const skippedRef = useRef(false);
   const isWriting = visibleCount < chars.length;
   const isWritingRef = useRef(isWriting);
   isWritingRef.current = isWriting;
 
+  useEffect(() => {
+    onWritingCompleteChange?.(!isWriting && chars.length > 0, {
+      skipped: skippedRef.current,
+    });
+  }, [isWriting, chars.length, onWritingCompleteChange]);
+
+  // Ensure BGM ducking always resets on unmount or wish switch
+  useEffect(() => {
+    return () => {
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      }
+      onVoicePlayStateChange?.(false);
+    };
+  }, [wishId, onVoicePlayStateChange]);
+
+  function toggleVoicePlayback(): void {
+    const audio = voiceAudioRef.current;
+    if (!audio) return;
+    if (voicePlaying) {
+      audio.pause();
+    } else {
+      void audio.play().catch(() => {
+        setVoicePlaying(false);
+        onVoicePlayStateChange?.(false);
+      });
+    }
+  }
+
+  function formatAudioTime(sec: number): string {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
   // Reset typing animation cleanly when switching wishes or clicking Replay
   useEffect(() => {
+    skippedRef.current = false;
     setVisibleCount(0);
     setSparkles([]);
     userScrolledRef.current = false;
@@ -420,6 +473,7 @@ export default function VintageLetterPaper({
 
   function handleRevealAll(): void {
     if (isWriting) {
+      skippedRef.current = true;
       setVisibleCount(chars.length);
     }
   }
@@ -487,6 +541,77 @@ export default function VintageLetterPaper({
           </div>
         </div>
       </div>
+
+      {/* Optional Vintage Voice Message Player (ducks BGM automatically while playing) */}
+      {voiceUrl && (
+        <div
+          className={`letter-voice-strip ${voicePlaying ? 'is-playing' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <audio
+            ref={voiceAudioRef}
+            src={voiceUrl}
+            preload="metadata"
+            onPlay={() => {
+              setVoicePlaying(true);
+              onVoicePlayStateChange?.(true);
+            }}
+            onPause={() => {
+              setVoicePlaying(false);
+              onVoicePlayStateChange?.(false);
+            }}
+            onEnded={() => {
+              setVoicePlaying(false);
+              setVoiceTime(0);
+              onVoicePlayStateChange?.(false);
+            }}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur)) setVoiceDuration(dur);
+            }}
+            onTimeUpdate={(e) => {
+              setVoiceTime(e.currentTarget.currentTime);
+            }}
+          />
+          <button
+            type="button"
+            className="letter-voice-play-btn"
+            aria-label={voicePlaying ? 'Tạm dừng lời nhắn giọng nói' : 'Phát lời nhắn giọng nói'}
+            onClick={toggleVoicePlayback}
+          >
+            {voicePlaying ? '⏸' : '▶'}
+          </button>
+          <div className="letter-voice-meta">
+            <span className="letter-voice-title">
+              {COUPLE_EXPERIENCE_LABELS.voicePlayerTitle(authorName)}
+            </span>
+            <div className="letter-voice-progress-row">
+              <div className="letter-voice-bar">
+                <div
+                  className="letter-voice-bar-fill"
+                  style={{
+                    width: `${
+                      voiceDuration > 0
+                        ? Math.min(100, (voiceTime / voiceDuration) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+              <span className="letter-voice-time">
+                {formatAudioTime(voiceTime)}
+                {voiceDuration > 0 ? ` / ${formatAudioTime(voiceDuration)}` : ''}
+              </span>
+            </div>
+          </div>
+          <div className="letter-voice-waves" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+        </div>
+      )}
 
       {/* Scrollable antique ruled paper writing stage */}
       <div

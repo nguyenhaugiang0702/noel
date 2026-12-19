@@ -146,6 +146,30 @@ export const COUPLE_ROOM_CONFIG = {
   passcodeMaxLength: 12,
   /** Mã đường dẫn /c/[slug] sử dụng chuẩn UUID v4 (36 ký tự ngẫu nhiên, chống dò link) */
   slugFormat: 'uuid-v4',
+  /** Thời lượng (giây) camera 3D lướt điện ảnh quanh cây thông khi vào phòng cặp đôi */
+  cinematicEntranceDurationSec: 3.4,
+} as const;
+
+/* ============================================================================
+ * 6b. NHẠC RIÊNG, GHI ÂM GIỌNG NÓI & SLIDESHOW Ý NGHĨA ẢNH (PHÒNG CẶP ĐÔI)
+ * ========================================================================== */
+export const COUPLE_MEDIA_CONFIG = {
+  /** Dung lượng tối đa (bytes) cho file nhạc MP3/M4A người dùng tải lên (8MB) */
+  maxAudioBytes: 8 * 1024 * 1024,
+  /** Dung lượng tối đa (bytes) cho đoạn ghi âm giọng nói (4MB) */
+  maxVoiceBytes: 4 * 1024 * 1024,
+  /** Thời lượng ghi âm giọng nói tối đa (giây) */
+  maxVoiceDurationSec: 60,
+  /** Số ký tự tối đa cho dòng ý nghĩa / câu chuyện của mỗi tấm ảnh */
+  photoCaptionMaxLength: 220,
+  /** Tốc độ hiện chữ ý nghĩa tấm ảnh (ms/ký tự) */
+  photoCaptionCharDelayMs: 36,
+  /** Thời gian dừng đọc (ms) sau khi chữ ý nghĩa tấm ảnh hiện hết rồi mới chuyển ảnh kế */
+  photoCaptionHoldAfterDoneMs: 2800,
+  /** Thời gian hiển thị (ms) cho tấm ảnh không ghi ý nghĩa riêng trước khi chuyển ảnh kế */
+  photoNoCaptionHoldMs: 5200,
+  /** Tỷ lệ giảm âm lượng nhạc nền (0..1) khi đang phát giọng nói ghi âm */
+  bgmDuckMultiplier: 0.16,
 } as const;
 
 /* ============================================================================
@@ -159,9 +183,9 @@ export const VINTAGE_LETTER_CONFIG = {
   /** Tốc độ viết cơ bản (ms/ký tự) cho thư trung bình (> 160 ký tự) */
   baseDelayMediumMs: 30,
   /** Tốc độ viết cơ bản (ms/ký tự) cho thư dài (> 400 ký tự) */
-  baseDelayLongMs: 22,
+  baseDelayLongMs: 30,
   /** Tốc độ viết cơ bản (ms/ký tự) cho thư rất dài (> 900 ký tự) */
-  baseDelayVeryLongMs: 15,
+  baseDelayVeryLongMs: 35,
   /** Ngưỡng độ dài thư để hiện 2 ký tự/nhịp cho mượt hơn */
   fastStepThresholdChars: 1000,
   /** Cứ mỗi N ký tự sẽ phát ra 1 hạt bụi mực ánh vàng từ đầu ngòi bút */

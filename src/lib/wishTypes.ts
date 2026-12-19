@@ -110,6 +110,7 @@ export interface CouplePhotoItem {
   url: string;
   title: string;
   aspect: number;
+  caption?: string;
 }
 
 export interface WishItem {
@@ -130,6 +131,9 @@ export interface CoupleRoomSummary {
   hasPasscode: boolean;
   unlockAt: string | null;
   photoUrls: CouplePhotoItem[];
+  audioUrl: string | null;
+  voiceUrl: string | null;
+  anniversaryDate: string | null;
   createdAt: string;
 }
 
