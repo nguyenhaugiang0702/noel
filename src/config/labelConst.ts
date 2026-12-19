@@ -109,10 +109,13 @@ export const HUD_LABELS = {
   /** Tooltip chuyển bài nhạc nền */
   nextTrackTooltip: (current: number, total: number) =>
     `Chuyển bài nhạc nền (đang chọn bài ${current}/${total})`,
-  /** Nút gom menu trên giao diện mobile */
+  /** Nút gom menu trên giao diện mobile & desktop */
   mobileMenuOpen: 'Tiện ích',
   mobileMenuClose: 'Đóng',
   mobileMenuAria: 'Mở danh sách chức năng',
+  /** Nút mở lại hướng dẫn từng bước trong menu Tiện ích */
+  openGuide: 'Hướng dẫn',
+  openGuideTooltip: 'Xem lại hướng dẫn sử dụng từng bước',
 } as const;
 
 /* ============================================================================
@@ -327,4 +330,100 @@ export const COUPLE_EXPERIENCE_LABELS = {
     `🎞️ Bước 2/2: Đang trình chiếu kỷ niệm ${current}/${total}...`,
   stepPreviewDoneHint: (count: number) =>
     `✨ Đã trình chiếu xong thư & ${count} kỷ niệm (nút pháo hoa sẽ hiện ở link thật)`,
+} as const;
+
+/* ============================================================================
+ * 8. HƯỚNG DẪN TỪNG BƯỚC (OnboardingTour.tsx — có thể xem hoặc bỏ qua)
+ * ========================================================================== */
+export const ONBOARDING_TOUR_LABELS = {
+  progressText: 'Bước {{current}} / {{total}}',
+  skipBtn: 'Bỏ qua',
+  prevBtn: '← Trước',
+  nextBtn: 'Tiếp theo →',
+  finishBtn: 'Bắt đầu ngay ✨',
+  publicSteps: [
+    {
+      title: '🎄 Khám phá cây thông Noel 3D',
+      description:
+        'Kéo để xoay 360°, cuộn hoặc chụm 2 ngón để phóng to/thu nhỏ. Chạm vào khung ảnh trên cây để xem rõ từng ảnh, hoặc chạm ngôi sao đang bay để mở bức thư cổ điển.',
+      targetSelector: null,
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '☰ Mở danh sách Tiện ích',
+      description:
+        'Mọi tính năng chính đều được gom gọn trong nút Tiện ích này để giữ không gian cây thông luôn thoáng đẹp.',
+      targetSelector: '[data-tour="hud-menu"]',
+      requiresMenuOpen: false,
+      side: 'left' as const,
+      align: 'start' as const,
+    },
+    {
+      title: '💌 Tạo link cặp đôi riêng tư',
+      description:
+        'Tạo một phòng Giáng Sinh bí mật gửi người thương kèm lời chúc viết tay, tối đa 10 ảnh kỷ niệm (có ý nghĩa riêng), nhạc MP3 tự chọn, giọng nói và ngày bắt đầu yêu nhau.',
+      targetSelector: '[data-tour="couple-create"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '✨ Thả điều ước lên bầu trời',
+      description:
+        'Viết điều ước Giáng Sinh và thả thành ngôi sao phát sáng bay lượn quanh cây thông ở sảnh chung.',
+      targetSelector: '[data-tour="release-wish"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🖼️ Show hết 10 ảnh & Treo lại cây thông',
+      description:
+        'Bấm "Show hết ảnh" để dàn toàn bộ 10 khung ảnh ra trước màn hình, "Treo lại cây thông" để thu về, hoặc bấm "❓ Hướng dẫn" để xem lại bất cứ lúc nào.',
+      targetSelector: '[data-tour="show-all-photos"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+  ],
+  coupleSteps: [
+    {
+      title: '🎄 Món quà Giáng Sinh dành riêng cho bạn',
+      description:
+        'Kéo để xoay 360° ngắm cây thông tuyết rơi và chạm vào từng khung ảnh treo trên cây để phóng to xem trọn ảnh gốc không bị chói.',
+      targetSelector: null,
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '💌 Mở bức thư & 10 ảnh kỷ niệm',
+      description:
+        'Nhấn vào đây để xem bút lông ngỗng viết bức thư dành riêng cho bạn, nghe lời chúc giọng nói, ngắm lần lượt 10 kỷ niệm và mở màn pháo hoa số ngày bên nhau trong trái tim!',
+      targetSelector: '[data-tour="open-letter"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '☰ Menu Tiện ích góc trên',
+      description:
+        'Tất cả điều khiển phụ (dàn ảnh, chia sẻ QR, bật/tắt nhạc, xem lại hướng dẫn) đều nằm gọn tại nút này.',
+      targetSelector: '[data-tour="hud-menu"]',
+      requiresMenuOpen: false,
+      side: 'left' as const,
+      align: 'start' as const,
+    },
+    {
+      title: '🖼️ Dàn hết 10 ảnh & Chia sẻ QR',
+      description:
+        'Bấm "Show hết ảnh" để dàn đều cả 10 tấm ảnh kỷ niệm ra màn hình, "Treo lại cây thông" để thu về, hoặc bấm "❓ Hướng dẫn" để xem lại bất cứ lúc nào.',
+      targetSelector: '[data-tour="show-all-photos"]',
+      requiresMenuOpen: true,
+      side: 'left' as const,
+      align: 'center' as const,
+    },
+  ],
 } as const;

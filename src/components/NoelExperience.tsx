@@ -38,11 +38,14 @@ import {
   type WishItem,
 } from '../lib/wishTypes';
 import {
+  hasCompletedTour,
   hasFiredFireworksForRoom,
   hasReadWish,
   markFireworksFiredForRoom,
+  markTourCompleted,
   markWishRead,
 } from '../lib/wishReadProgress';
+import OnboardingTour from './OnboardingTour';
 import {
   type AdminDeleteScope,
   AdminWishesModal,
@@ -123,6 +126,8 @@ export default function NoelExperience({
   const [hasFiredFireworks, setHasFiredFireworks] = useState(false);
   const [hasReadPrimaryWish, setHasReadPrimaryWish] = useState(false);
   const [fireworksRunning, setFireworksRunning] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+  const tourAutoCheckedRef = useRef(false);
 
   // Hydrate local fireworks & read-wish flags on client mount or when room/wishes update
   useEffect(() => {
@@ -135,6 +140,48 @@ export default function NoelExperience({
     const firstId = wishes[0]?.id;
     setHasReadPrimaryWish(Boolean(firstId && hasReadWish(firstId)));
   }, [roomSlug, wishes, readingWishId]);
+
+  // Auto-open step-by-step onboarding tour once for first-time visitors (skippable anytime)
+  useEffect(() => {
+    if (tourAutoCheckedRef.current) return;
+    if (showSoundOverlay || lockedMeta || roomError || fireworksRunning) return;
+    if (isCoupleRoom && !coupleRoom) return;
+    if (
+      readingWishId ||
+      showWishComposer ||
+      showCoupleCreator ||
+      showPhotoUploader ||
+      showRoomShare ||
+      showAdminManager
+    ) {
+      return;
+    }
+
+    const scope: 'public' | 'couple' = isCoupleRoom ? 'couple' : 'public';
+    tourAutoCheckedRef.current = true;
+    if (hasCompletedTour(scope)) return;
+
+    const delayMs = isCoupleRoom ? 1100 : 520;
+    const timer = window.setTimeout(() => {
+      setMobileMenuOpen(false);
+      setShowTour(true);
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    showSoundOverlay,
+    lockedMeta,
+    roomError,
+    fireworksRunning,
+    isCoupleRoom,
+    coupleRoom,
+    readingWishId,
+    showWishComposer,
+    showCoupleCreator,
+    showPhotoUploader,
+    showRoomShare,
+    showAdminManager,
+  ]);
 
   const applyUnlockedRoomData = useCallback(
     (room: CoupleRoomSummary, roomWishes: WishItem[]) => {
@@ -459,9 +506,9 @@ export default function NoelExperience({
     chimeRef.current?.playPinchClose();
   }
 
-  // Close mobile HUD menu automatically when tapping outside it
+  // Close HUD menu automatically when tapping outside it (keep open while tour highlights menu items)
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen || showTour) return;
     function handleOutsidePointerDown(e: PointerEvent): void {
       if (
         hudMenuRef.current &&
@@ -474,7 +521,7 @@ export default function NoelExperience({
     window.addEventListener('pointerdown', handleOutsidePointerDown);
     return () =>
       window.removeEventListener('pointerdown', handleOutsidePointerDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, showTour]);
 
   function handleEnterExperience(): void {
     if (overlayClosing) return;
@@ -692,6 +739,7 @@ export default function NoelExperience({
         <div className="hud-menu-wrap" ref={hudMenuRef}>
           <button
             type="button"
+            data-tour="hud-menu"
             className={`btn glass hud-mobile-toggle ${
               mobileMenuOpen ? 'is-open' : ''
             }`}
@@ -737,6 +785,7 @@ export default function NoelExperience({
                 <button
                   className="btn btn-rose"
                   type="button"
+                  data-tour="couple-create"
                   onClick={() => {
                     setMobileMenuOpen(false);
                     setShowCoupleCreator(true);
@@ -747,6 +796,7 @@ export default function NoelExperience({
                 <button
                   className="btn btn-gold"
                   type="button"
+                  data-tour="release-wish"
                   onClick={() => {
                     setMobileMenuOpen(false);
                     setShowWishComposer(true);
@@ -786,6 +836,7 @@ export default function NoelExperience({
                 photoLayoutMode === 'GALLERY' ? 'active-toggle' : ''
               }`}
               type="button"
+              data-tour="show-all-photos"
               aria-pressed={photoLayoutMode === 'GALLERY'}
               title={HUD_LABELS.showAllPhotosTooltip}
               onClick={handleShowAllPhotos}
@@ -830,6 +881,18 @@ export default function NoelExperience({
                 <span>⏭️</span> {trackIndex + 1}/{trackCount}
               </button>
             )}
+
+            <button
+              className="btn glass"
+              type="button"
+              title={HUD_LABELS.openGuideTooltip}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setShowTour(true);
+              }}
+            >
+              <span>❓</span> {HUD_LABELS.openGuide}
+            </button>
           </div>
         </div>
       </header>
@@ -854,6 +917,7 @@ export default function NoelExperience({
               <div className="couple-open-letter-dock">
                 <button
                   type="button"
+                  data-tour="open-letter"
                   className="couple-open-letter-cta"
                   onClick={() => {
                     const firstWish = wishes[0];
@@ -976,6 +1040,21 @@ export default function NoelExperience({
             applyUnlockedRoomData(room, unlockedWishes)
           }
           onTimeReached={loadRoomData}
+        />
+      )}
+
+      {showTour && !showSoundOverlay && !lockedMeta && !roomError && (
+        <OnboardingTour
+          mode={isCoupleRoom ? 'couple' : 'public'}
+          onSetMenuOpen={setMobileMenuOpen}
+          onFinish={() => {
+            markTourCompleted(isCoupleRoom ? 'couple' : 'public');
+            setShowTour(false);
+          }}
+          onSkip={() => {
+            markTourCompleted(isCoupleRoom ? 'couple' : 'public');
+            setShowTour(false);
+          }}
         />
       )}
 

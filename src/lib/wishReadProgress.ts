@@ -4,15 +4,16 @@ const MAX_STORED_IDS = 120;
 interface StoredProgress {
   readWishIds: string[];
   fireworksRooms: string[];
+  completedTours: string[];
 }
 
 function readProgressStore(): StoredProgress {
   if (typeof window === 'undefined') {
-    return { readWishIds: [], fireworksRooms: [] };
+    return { readWishIds: [], fireworksRooms: [], completedTours: [] };
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { readWishIds: [], fireworksRooms: [] };
+    if (!raw) return { readWishIds: [], fireworksRooms: [], completedTours: [] };
     const parsed = JSON.parse(raw) as Partial<StoredProgress>;
     return {
       readWishIds: Array.isArray(parsed.readWishIds)
@@ -21,9 +22,12 @@ function readProgressStore(): StoredProgress {
       fireworksRooms: Array.isArray(parsed.fireworksRooms)
         ? parsed.fireworksRooms.filter((x): x is string => typeof x === 'string')
         : [],
+      completedTours: Array.isArray(parsed.completedTours)
+        ? parsed.completedTours.filter((x): x is string => typeof x === 'string')
+        : [],
     };
   } catch {
-    return { readWishIds: [], fireworksRooms: [] };
+    return { readWishIds: [], fireworksRooms: [], completedTours: [] };
   }
 }
 
@@ -35,6 +39,7 @@ function writeProgressStore(next: StoredProgress): void {
       JSON.stringify({
         readWishIds: next.readWishIds.slice(-MAX_STORED_IDS),
         fireworksRooms: next.fireworksRooms.slice(-MAX_STORED_IDS),
+        completedTours: next.completedTours.slice(-10),
       })
     );
   } catch {
@@ -65,5 +70,16 @@ export function markFireworksFiredForRoom(roomSlug: string): void {
   const store = readProgressStore();
   if (store.fireworksRooms.includes(roomSlug)) return;
   store.fireworksRooms.push(roomSlug);
+  writeProgressStore(store);
+}
+
+export function hasCompletedTour(scope: 'public' | 'couple'): boolean {
+  return readProgressStore().completedTours.includes(scope);
+}
+
+export function markTourCompleted(scope: 'public' | 'couple'): void {
+  const store = readProgressStore();
+  if (store.completedTours.includes(scope)) return;
+  store.completedTours.push(scope);
   writeProgressStore(store);
 }

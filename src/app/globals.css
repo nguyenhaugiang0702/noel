@@ -3706,3 +3706,154 @@ body.is-cursor-busy * {
   }
 }
 
+/* ==========================================================================
+ * Driver.js Spotlight Onboarding Tour — Noel Dark Glass & Gold Theme
+ * ======================================================================== */
+.driver-popover.noel-driver-popover {
+  max-width: min(350px, calc(100vw - 24px));
+  padding: 16px 18px 14px;
+  border-radius: 18px;
+  background: rgba(9, 19, 40, 0.94);
+  border: 1px solid rgba(255, 224, 140, 0.45);
+  color: var(--text-main);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.68),
+    0 0 32px rgba(255, 209, 102, 0.18);
+}
+
+.driver-popover.noel-driver-popover .driver-popover-title {
+  font-family: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff6dc;
+  padding-right: 22px;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-description {
+  font-family: inherit;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: rgba(226, 236, 255, 0.9);
+  margin-top: 8px;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-close-btn {
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  color: rgba(255, 232, 163, 0.78);
+  font-size: 16px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-close-btn:hover,
+.driver-popover.noel-driver-popover .driver-popover-close-btn:focus {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-progress-text {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffe299;
+  margin-right: auto;
+}
+
+.driver-popover.noel-driver-popover .noel-driver-skip-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-shadow: none;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.driver-popover.noel-driver-popover .noel-driver-skip-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.driver-popover.noel-driver-popover .driver-popover-navigation-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-prev-btn {
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f4f7ff;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-shadow: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-prev-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 209, 102, 0.55);
+}
+
+.driver-popover.noel-driver-popover .driver-popover-next-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 214, 120, 0.62);
+  background: linear-gradient(135deg, #d92638, #b5172b);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 6px 16px rgba(217, 38, 56, 0.38);
+  transition: background 0.15s ease, transform 0.14s ease;
+}
+
+.driver-popover.noel-driver-popover .driver-popover-next-btn:hover {
+  background: linear-gradient(135deg, #e83144, #c91d32);
+}
+
+/* Popover directional arrow matching dark-glass background */
+.driver-popover.noel-driver-popover .driver-popover-arrow-side-left {
+  border-left-color: rgba(9, 19, 40, 0.94);
+}
+.driver-popover.noel-driver-popover .driver-popover-arrow-side-right {
+  border-right-color: rgba(9, 19, 40, 0.94);
+}
+.driver-popover.noel-driver-popover .driver-popover-arrow-side-top {
+  border-top-color: rgba(9, 19, 40, 0.94);
+}
+.driver-popover.noel-driver-popover .driver-popover-arrow-side-bottom {
+  border-bottom-color: rgba(9, 19, 40, 0.94);
+}
+
+/* Golden focus glow on the currently highlighted target element */
+.driver-active-element {
+  box-shadow:
+    0 0 0 2px #ffd166,
+    0 0 24px rgba(255, 209, 102, 0.65) !important;
+}
+
