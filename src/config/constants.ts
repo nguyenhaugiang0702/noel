@@ -144,8 +144,8 @@ export const COUPLE_ROOM_CONFIG = {
   passcodeMinLength: 4,
   /** Độ dài tối đa của mật mã mở phòng đôi */
   passcodeMaxLength: 12,
-  /** Số ký tự ngẫu nhiên của mã slug đường dẫn /c/[slug] */
-  slugLength: 9,
+  /** Mã đường dẫn /c/[slug] sử dụng chuẩn UUID v4 (36 ký tự ngẫu nhiên, chống dò link) */
+  slugFormat: 'uuid-v4',
 } as const;
 
 /* ============================================================================

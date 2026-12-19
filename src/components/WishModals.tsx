@@ -2569,6 +2569,7 @@ export function AdminWishesModal({
                           <Link
                             href={`/c/${item.roomSlug}`}
                             className="admin-room-chip"
+                            title={`/c/${item.roomSlug}`}
                             onClick={onClose}
                           >
                             💌 /c/{item.roomSlug}

@@ -1823,6 +1823,10 @@ body.is-cursor-busy * {
   border: 1px solid rgba(255, 122, 162, 0.5);
   color: #ffc2d4;
   text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-room-chip:hover {

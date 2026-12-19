@@ -1,8 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
-import { COUPLE_ROOM_CONFIG, RATE_LIMIT_DEFAULTS } from '../config/constants';
-
-const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+import { RATE_LIMIT_DEFAULTS } from '../config/constants';
 
 function parsePositiveIntEnv(
   raw: string | undefined,
@@ -51,19 +49,12 @@ export const RATE_LIMIT_CONFIG = {
 
 export const CLIENT_ID_COOKIE_NAME = 'noel_cid';
 
-export function generateRoomSlug(
-  length: number = COUPLE_ROOM_CONFIG.slugLength
-): string {
-  const bytes = crypto.randomBytes(length);
-  let out = '';
-  for (let i = 0; i < length; i++) {
-    out += SLUG_ALPHABET[bytes[i] % SLUG_ALPHABET.length];
-  }
-  return out;
+export function generateRoomSlug(): string {
+  return crypto.randomUUID();
 }
 
 export function isValidSlug(slug: string): boolean {
-  return /^[a-z0-9_-]{5,24}$/i.test(slug);
+  return isValidUuid(slug) || /^[a-z0-9_-]{5,24}$/i.test(slug);
 }
 
 export function isValidUuid(id: string): boolean {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   getSupabaseAdmin,
@@ -24,10 +25,7 @@ import {
   mapRoomRow,
   mapWishRow,
 } from '../../../lib/roomDb';
-import {
-  COUPLE_ROOM_CONFIG,
-  PHOTO_FRAME_CONFIG,
-} from '../../../config/constants';
+import { PHOTO_FRAME_CONFIG } from '../../../config/constants';
 import {
   type CouplePhotoItem,
   WISH_TEXT_LIMITS,
@@ -199,7 +197,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const slug = generateRoomSlug(COUPLE_ROOM_CONFIG.slugLength);
+  const slug = generateRoomSlug();
   const starColor = isValidStarColor(starColorRaw) ? starColorRaw : 'rose';
   const passcodeHash = passcodeRaw ? hashPasscode(passcodeRaw) : null;
 
@@ -213,7 +211,7 @@ export async function POST(req: NextRequest) {
         : file.type === 'image/webp'
         ? 'webp'
         : 'jpg';
-    const path = `${slug}/${Date.now()}-${i}.${ext}`;
+    const path = `${slug}/${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
     const { error: uploadError } = await supabase.storage
