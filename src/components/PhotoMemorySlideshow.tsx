@@ -392,6 +392,15 @@ export default function PhotoMemorySlideshow({
             title={isTyping ? 'Chạm để hiện trọn dòng ý nghĩa ngay' : undefined}
           >
             <div className="memory-photo-viewport">
+              {/* Soft blurred ambient fill behind uncropped contain image */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                key={`bg-${safeIndex}-${activePhoto.url}`}
+                src={activePhoto.url}
+                alt=""
+                aria-hidden="true"
+                className="memory-photo-backdrop"
+              />
               {prevPhoto && (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img

@@ -626,7 +626,7 @@ body.is-cursor-busy * {
 .photo-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   transition: transform 0.2s ease;
 }
@@ -3102,12 +3102,25 @@ body.is-cursor-busy * {
   background: #120d0a;
 }
 
+.memory-photo-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(18px) brightness(0.45) saturate(1.15);
+  transform: scale(1.14);
+  pointer-events: none;
+  animation: memoryFadeIn 0.62s ease both;
+}
+
 .memory-photo-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
@@ -3147,10 +3160,10 @@ body.is-cursor-busy * {
 
 @keyframes memoryKenBurns {
   from {
-    transform: scale(1) translate(0%, 0%);
+    transform: scale(1);
   }
   to {
-    transform: scale(1.09) translate(-1.2%, -1%);
+    transform: scale(1.03);
   }
 }
 
@@ -3465,7 +3478,7 @@ body.is-cursor-busy * {
 .photo-caption-mini-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
