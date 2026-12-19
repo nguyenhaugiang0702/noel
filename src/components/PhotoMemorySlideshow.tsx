@@ -32,6 +32,8 @@ export default function PhotoMemorySlideshow({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [prevPhoto, setPrevPhoto] = useState<CouplePhotoItem | null>(null);
   const [paused, setPaused] = useState(false);
+  const [fastMode, setFastMode] = useState(false);
+  const [hasCompletedCycle, setHasCompletedCycle] = useState(false);
   const [typedCount, setTypedCount] = useState(0);
   const [holdProgress, setHoldProgress] = useState(0); // 0..1 bar before advancing
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -39,6 +41,7 @@ export default function PhotoMemorySlideshow({
   const crossfadeTimerRef = useRef<number | null>(null);
   const captionBoxRef = useRef<HTMLDivElement | null>(null);
   const hasReportedCompleteRef = useRef(false);
+  const skipTypingNextSlideRef = useRef(false);
 
   const safeIndex = photos.length > 0 ? currentIndex % photos.length : 0;
   const activePhoto = photos[safeIndex] ?? null;
@@ -68,9 +71,12 @@ export default function PhotoMemorySlideshow({
     setCurrentIndex(0);
     setPrevPhoto(null);
     setPaused(false);
+    setFastMode(false);
+    setHasCompletedCycle(false);
     setTypedCount(0);
     setHoldProgress(0);
     hasReportedCompleteRef.current = false;
+    skipTypingNextSlideRef.current = false;
   }, [photos, active]);
 
   // Notify parent of active slide progress
@@ -86,7 +92,9 @@ export default function PhotoMemorySlideshow({
       setHoldProgress(0);
       return;
     }
-    setTypedCount(hasCustomCaption ? 0 : chars.length);
+    const skipTyping = skipTypingNextSlideRef.current;
+    skipTypingNextSlideRef.current = false;
+    setTypedCount(hasCustomCaption && !skipTyping ? 0 : chars.length);
     setHoldProgress(0);
     if (captionBoxRef.current) {
       captionBoxRef.current.scrollTop = 0;
@@ -122,23 +130,63 @@ export default function PhotoMemorySlideshow({
     }, CROSSFADE_MS);
   }
 
+  function handleSkipToFinale(): void {
+    if (!active || photos.length === 0) return;
+    const lastIdx = photos.length - 1;
+    setPaused(false);
+    if (safeIndex !== lastIdx) {
+      skipTypingNextSlideRef.current = true;
+      transitionToIndex(lastIdx);
+    } else {
+      setTypedCount(chars.length);
+    }
+    if (!hasReportedCompleteRef.current) {
+      hasReportedCompleteRef.current = true;
+      setHasCompletedCycle(true);
+      onAllPhotosPresented?.();
+    }
+  }
+
+  function handleReplayFromStart(): void {
+    if (!active || photos.length === 0) return;
+    setPaused(false);
+    skipTypingNextSlideRef.current = false;
+    if (safeIndex !== 0) {
+      transitionToIndex(0);
+    } else {
+      setTypedCount(hasCustomCaption ? 0 : chars.length);
+      setHoldProgress(0);
+    }
+  }
+
   // Step 1: Typewriter reveal for the current photo's meaning
   useEffect(() => {
     if (!active || paused || lightboxOpen || !activePhoto || !isTyping) return;
 
     const prevChar = typedCount > 0 ? chars[typedCount - 1] : '';
-    const baseDelay = COUPLE_MEDIA_CONFIG.photoCaptionCharDelayMs;
-    let delay: number = typedCount === 0 ? 320 : baseDelay;
-    if (prevChar === '\n') delay = baseDelay * 4.2;
-    else if ('.!?…'.includes(prevChar)) delay = baseDelay * 3.6;
-    else if (',;:'.includes(prevChar)) delay = baseDelay * 2.1;
+    const speedDiv = fastMode ? COUPLE_MEDIA_CONFIG.photoFastSpeedMultiplier : 1;
+    const baseDelay = COUPLE_MEDIA_CONFIG.photoCaptionCharDelayMs / speedDiv;
+    let delay: number = typedCount === 0 ? (fastMode ? 80 : 320) : baseDelay;
+    if (prevChar === '\n') delay = baseDelay * (fastMode ? 2.0 : 4.2);
+    else if ('.!?…'.includes(prevChar)) delay = baseDelay * (fastMode ? 1.8 : 3.6);
+    else if (',;:'.includes(prevChar)) delay = baseDelay * (fastMode ? 1.4 : 2.1);
 
+    const step = fastMode ? 2 : 1;
     const timer = window.setTimeout(() => {
-      setTypedCount((prev) => Math.min(chars.length, prev + 1));
-    }, delay);
+      setTypedCount((prev) => Math.min(chars.length, prev + step));
+    }, Math.max(8, Math.round(delay)));
 
     return () => window.clearTimeout(timer);
-  }, [active, paused, lightboxOpen, activePhoto, isTyping, typedCount, chars]);
+  }, [
+    active,
+    paused,
+    fastMode,
+    lightboxOpen,
+    activePhoto,
+    isTyping,
+    typedCount,
+    chars,
+  ]);
 
   // Notify parent once the final photo finishes presenting its meaning (triggers fireworks finale!)
   useEffect(() => {
@@ -153,13 +201,16 @@ export default function PhotoMemorySlideshow({
       return;
     }
 
-    const revealDelayMs = hasCustomCaption
+    const revealDelayMs = fastMode
+      ? 220
+      : hasCustomCaption
       ? 650
       : Math.min(2200, COUPLE_MEDIA_CONFIG.photoNoCaptionHoldMs);
 
     const timer = window.setTimeout(() => {
       if (!hasReportedCompleteRef.current) {
         hasReportedCompleteRef.current = true;
+        setHasCompletedCycle(true);
         onAllPhotosPresented?.();
       }
     }, revealDelayMs);
@@ -170,6 +221,7 @@ export default function PhotoMemorySlideshow({
     isLastPhoto,
     isTyping,
     paused,
+    fastMode,
     lightboxOpen,
     hasCustomCaption,
     onAllPhotosPresented,
@@ -188,7 +240,11 @@ export default function PhotoMemorySlideshow({
       return;
     }
 
-    const holdDuration = hasCustomCaption
+    const holdDuration = fastMode
+      ? hasCustomCaption
+        ? COUPLE_MEDIA_CONFIG.photoFastHoldAfterDoneMs
+        : COUPLE_MEDIA_CONFIG.photoFastNoCaptionHoldMs
+      : hasCustomCaption
       ? COUPLE_MEDIA_CONFIG.photoCaptionHoldAfterDoneMs
       : COUPLE_MEDIA_CONFIG.photoNoCaptionHoldMs;
 
@@ -218,6 +274,7 @@ export default function PhotoMemorySlideshow({
   }, [
     active,
     paused,
+    fastMode,
     lightboxOpen,
     activePhoto,
     isTyping,
@@ -245,9 +302,42 @@ export default function PhotoMemorySlideshow({
         <span className="memory-album-label">
           ✨ {COUPLE_EXPERIENCE_LABELS.slideshowHeader}
         </span>
-        <span className="memory-album-counter">
-          {active ? `${safeIndex + 1} / ${photos.length}` : `${photos.length} ảnh`}
-        </span>
+        <div className="memory-header-right">
+          {active && (
+            <>
+              <button
+                type="button"
+                className={`memory-speed-btn ${fastMode ? 'is-active' : ''}`}
+                aria-pressed={fastMode}
+                onClick={() => setFastMode((prev) => !prev)}
+              >
+                {fastMode
+                  ? COUPLE_EXPERIENCE_LABELS.slideshowFastOnBtn
+                  : COUPLE_EXPERIENCE_LABELS.slideshowFastOffBtn}
+              </button>
+              {!hasCompletedCycle ? (
+                <button
+                  type="button"
+                  className="memory-speed-btn"
+                  onClick={handleSkipToFinale}
+                >
+                  {COUPLE_EXPERIENCE_LABELS.slideshowSkipAllBtn}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="memory-speed-btn"
+                  onClick={handleReplayFromStart}
+                >
+                  {COUPLE_EXPERIENCE_LABELS.slideshowReplayAllBtn}
+                </button>
+              )}
+            </>
+          )}
+          <span className="memory-album-counter">
+            {active ? `${safeIndex + 1} / ${photos.length}` : `${photos.length} ảnh`}
+          </span>
+        </div>
       </div>
 
       {anniversaryText && (

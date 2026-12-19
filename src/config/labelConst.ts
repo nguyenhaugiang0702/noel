@@ -303,6 +303,11 @@ export const COUPLE_EXPERIENCE_LABELS = {
   /** Tiêu đề nhỏ trên khung Polaroid slideshow */
   slideshowHeader: 'Kỷ niệm của chúng mình',
   slideshowDefaultCaption: 'Khoảnh khắc ấm áp mùa Giáng Sinh cùng nhau ✨',
+  /** Nút điều khiển tốc độ / bỏ qua trên khung 10 tấm ảnh (tương tự bức thư) */
+  slideshowFastOffBtn: '⏩ Tua nhanh',
+  slideshowFastOnBtn: '⚡ Đang tua nhanh',
+  slideshowSkipAllBtn: '⏭️ Hiện nhanh',
+  slideshowReplayAllBtn: '🔄 Xem lại',
   /** Màn chờ album ảnh trong lúc bức thư đang được viết ở Bước 1 */
   albumWaitingTitle: (count: number) => `Album ${count} khoảnh khắc kỷ niệm`,
   albumWaitingSubtitle:

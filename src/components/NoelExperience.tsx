@@ -311,8 +311,8 @@ export default function NoelExperience({
       );
       pointerDownInfo = null;
 
-      // Ignore drag gestures used for OrbitControls rotation
-      if (moved > 8) return;
+      // Ignore drag gestures used for OrbitControls rotation & lock clicks during fireworks show
+      if (moved > 8 || christmas.isFireworksActive()) return;
 
       const ndc = toNdc(e.clientX, e.clientY);
       const currentStatus = photoManager.getStatus();
@@ -491,21 +491,45 @@ export default function NoelExperience({
     );
   }, []);
 
+  const coupleDaysTogether = useMemo(
+    () =>
+      coupleRoom?.anniversaryDate
+        ? computeDaysTogether(coupleRoom.anniversaryDate)
+        : null,
+    [coupleRoom?.anniversaryDate]
+  );
+
   const handleTriggerFireworks = useCallback(() => {
-    christmasRef.current?.triggerFireworks();
-    chimeRef.current?.playFireworkBurst();
-  }, []);
+    // Return any spread gallery photos back onto the tree so the sky stays unobstructed
+    photoMgrRef.current?.closeZoomedPhoto();
+    if (photoLayoutModeRef.current === 'GALLERY') {
+      photoLayoutModeRef.current = 'NORMAL';
+      setPhotoLayoutMode('NORMAL');
+    }
+    setMobileMenuOpen(false);
+    chimeRef.current?.playWishLaunch();
+    christmasRef.current?.triggerFireworks({
+      daysTogether: coupleDaysTogether,
+      onBurstSound: (kind) => {
+        if (kind === 'finale') {
+          chimeRef.current?.playFireworkFinale();
+        } else if (kind === 'heartDone') {
+          chimeRef.current?.playWishOpen();
+        } else {
+          chimeRef.current?.playFireworkPop();
+        }
+      },
+    });
+  }, [coupleDaysTogether]);
 
   const coupleAnniversaryText = useMemo(() => {
-    if (!coupleRoom?.anniversaryDate) return null;
-    const days = computeDaysTogether(coupleRoom.anniversaryDate);
-    if (days === null) return null;
+    if (!coupleRoom || coupleDaysTogether === null) return null;
     return COUPLE_EXPERIENCE_LABELS.anniversaryBadge(
       coupleRoom.senderName,
       coupleRoom.receiverName,
-      days
+      coupleDaysTogether
     );
-  }, [coupleRoom]);
+  }, [coupleRoom, coupleDaysTogether]);
 
   async function handleSoundToggle(): Promise<void> {
     const chime = chimeRef.current;

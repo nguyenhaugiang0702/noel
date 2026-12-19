@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { COUPLE_ROOM_CONFIG, SCENE_CAMERA_CONFIG } from '../config/constants';
+import {
+  COUPLE_ROOM_CONFIG,
+  FIREWORKS_SHOW_CONFIG,
+  SCENE_CAMERA_CONFIG,
+} from '../config/constants';
 import {
   type SnowmanProgressStatus,
   createSnowmanBuilder,
 } from './snowmanBuilder';
 import { createChristmasBenches } from './parkBenchBuilder';
+import {
+  type FireworkTriggerOptions,
+  createFireworksShow,
+} from './fireworksShow';
 
 export interface ChristmasSceneHandle {
   scene: THREE.Scene;
@@ -15,7 +23,8 @@ export interface ChristmasSceneHandle {
   treeGroup: THREE.Group;
   updateEnvironment: (elapsed: number, dt: number) => void;
   startCinematicEntrance: () => void;
-  triggerFireworks: () => void;
+  triggerFireworks: (options?: FireworkTriggerOptions) => void;
+  isFireworksActive: () => boolean;
   getSnowmanStatus: () => SnowmanProgressStatus;
   dispose: () => void;
 }
@@ -802,11 +811,81 @@ export function createChristmasScene(
       }
     }
 
-    // Update 3D Christmas fireworks bursts
-    updateFireworks(dt, elapsed);
+    // Fireworks ground-to-sky camera focus & gentle return (yields immediately if user interacts)
+    if (skyCameraState.phase === 'glideIn') {
+      skyCameraState.elapsed += dt;
+      const t = Math.min(1, skyCameraState.elapsed / skyCameraState.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      camera.position.lerpVectors(
+        skyCameraState.fromPos,
+        skyCameraState.toPos,
+        eased
+      );
+      controls.target.lerpVectors(
+        skyCameraState.fromTarget,
+        skyCameraState.toTarget,
+        eased
+      );
+      if (t >= 1) {
+        skyCameraState.phase = 'watching';
+      }
+    } else if (skyCameraState.phase === 'watching') {
+      // Once the entire fireworks finale has gently dissolved, return smoothly to tree view
+      if (!fireworksShow.isActive()) {
+        skyCameraState.postIdleSec += dt;
+        if (skyCameraState.postIdleSec >= 0.7) {
+          const w = Math.max(1, container.clientWidth);
+          const h = Math.max(1, container.clientHeight);
+          const preset = isMobileViewport(w, h)
+            ? SCENE_CAMERA_CONFIG.mobile
+            : SCENE_CAMERA_CONFIG.desktop;
+          skyCameraState.phase = 'glideOut';
+          skyCameraState.elapsed = 0;
+          skyCameraState.duration = 2.0;
+          skyCameraState.fromPos.copy(camera.position);
+          skyCameraState.fromTarget.copy(controls.target);
+          skyCameraState.toPos.set(
+            preset.position.x,
+            preset.position.y,
+            preset.position.z
+          );
+          skyCameraState.toTarget.set(
+            preset.target.x,
+            preset.target.y,
+            preset.target.z
+          );
+        }
+      }
+    } else if (skyCameraState.phase === 'glideOut') {
+      skyCameraState.elapsed += dt;
+      const t = Math.min(1, skyCameraState.elapsed / skyCameraState.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      camera.position.lerpVectors(
+        skyCameraState.fromPos,
+        skyCameraState.toPos,
+        eased
+      );
+      controls.target.lerpVectors(
+        skyCameraState.fromTarget,
+        skyCameraState.toTarget,
+        eased
+      );
+      if (t >= 1) {
+        skyCameraState.phase = 'idle';
+        restoreNormalCameraBounds();
+      }
+    }
+
+    // Keep camera safely above the snow floor whenever sky-gaze polar angle is relaxed
+    if (controls.maxPolarAngle > SCENE_CAMERA_CONFIG.maxPolarAngle && camera.position.y < 1.1) {
+      camera.position.y = 1.1;
+    }
+
+    // Update 3D Christmas streaked fireworks & days-together heart finale
+    fireworksShow.update(dt, elapsed);
   }
 
-  // --- Cinematic Entrance State ---
+  // --- Cinematic Entrance & Fireworks Sky-Gaze Camera States ---
   const cinematicState = {
     active: false,
     elapsed: 0,
@@ -821,10 +900,50 @@ export function createChristmasScene(
     targetZ: 0,
   };
 
+  const skyCameraState = {
+    phase: 'idle' as 'idle' | 'glideIn' | 'watching' | 'glideOut',
+    elapsed: 0,
+    duration: FIREWORKS_SHOW_CONFIG.cameraGlideInSec as number,
+    postIdleSec: 0,
+    fromPos: new THREE.Vector3(),
+    toPos: new THREE.Vector3(),
+    fromTarget: new THREE.Vector3(),
+    toTarget: new THREE.Vector3(),
+  };
+
+  function restoreNormalCameraBounds(): void {
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    const preset = isMobileViewport(w, h)
+      ? SCENE_CAMERA_CONFIG.mobile
+      : SCENE_CAMERA_CONFIG.desktop;
+    controls.maxPolarAngle = SCENE_CAMERA_CONFIG.maxPolarAngle;
+    controls.maxDistance = preset.maxDistance;
+    controls.enabled = true;
+  }
+
   function cancelCinematic(): void {
     cinematicState.active = false;
   }
   controls.addEventListener('start', cancelCinematic);
+
+  // Prevent accidental wheel / touch scrolling while the fireworks spectacle owns the camera
+  function handleWheelGuard(e: WheelEvent): void {
+    if (skyCameraState.phase !== 'idle' || fireworksShow.isActive()) {
+      e.preventDefault();
+    }
+  }
+  function handleTouchMoveGuard(e: TouchEvent): void {
+    if (skyCameraState.phase !== 'idle' || fireworksShow.isActive()) {
+      e.preventDefault();
+    }
+  }
+  renderer.domElement.addEventListener('wheel', handleWheelGuard, {
+    passive: false,
+  });
+  renderer.domElement.addEventListener('touchmove', handleTouchMoveGuard, {
+    passive: false,
+  });
 
   function startCinematicEntrance(): void {
     const w = Math.max(1, container.clientWidth);
@@ -836,6 +955,8 @@ export function createChristmasScene(
       preset.position.x - preset.target.x,
       preset.position.z - preset.target.z
     );
+    skyCameraState.phase = 'idle';
+    restoreNormalCameraBounds();
     cinematicState.active = true;
     cinematicState.elapsed = 0;
     cinematicState.duration = COUPLE_ROOM_CONFIG.cinematicEntranceDurationSec;
@@ -849,195 +970,44 @@ export function createChristmasScene(
     cinematicState.targetZ = preset.target.z;
   }
 
-  // --- 3D Christmas Fireworks Spectacle ---
-  interface FireworkParticle {
-    x: number;
-    y: number;
-    z: number;
-    vx: number;
-    vy: number;
-    vz: number;
-    r: number;
-    g: number;
-    b: number;
-    age: number;
-    life: number;
-  }
+  // --- 3D Christmas Streaked Fireworks + Days-Together Heart Finale ---
+  const fireworksShow = createFireworksShow(scene);
 
-  interface QueuedFirework {
-    delay: number;
-    x: number;
-    y: number;
-    z: number;
-    colorHex: number;
-    secondaryHex: number;
-  }
+  function triggerFireworks(options?: FireworkTriggerOptions): void {
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    const mobileView = isMobileViewport(w, h);
+    const skyPreset = mobileView
+      ? FIREWORKS_SHOW_CONFIG.cameraMobile
+      : FIREWORKS_SHOW_CONFIG.cameraDesktop;
 
-  const MAX_FW_PARTICLES = 680;
-  const fwParticles: FireworkParticle[] = [];
-  const fwQueue: QueuedFirework[] = [];
-  const fwPositions = new Float32Array(MAX_FW_PARTICLES * 3);
-  const fwColors = new Float32Array(MAX_FW_PARTICLES * 3);
-  const fwGeo = new THREE.BufferGeometry();
-  fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPositions, 3));
-  fwGeo.setAttribute('color', new THREE.BufferAttribute(fwColors, 3));
-  fwGeo.setDrawRange(0, 0);
+    // Lock OrbitControls & allow ground-looking-up polar angle so scrolling/dragging never shifts the layout
+    cinematicState.active = false;
+    controls.enabled = false;
+    controls.maxPolarAngle = Math.PI * 0.66;
+    controls.maxDistance = Math.max(controls.maxDistance, 30);
 
-  const fwGlowTex = createRadialGlowTexture(
-    'rgba(255, 255, 255, 1)',
-    'rgba(255, 255, 255, 0)',
-    64
-  );
-  const fwMat = new THREE.PointsMaterial({
-    size: 0.44,
-    map: fwGlowTex,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.96,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const fwPoints = new THREE.Points(fwGeo, fwMat);
-  fwPoints.frustumCulled = false;
-  scene.add(fwPoints);
+    skyCameraState.phase = 'glideIn';
+    skyCameraState.elapsed = 0;
+    skyCameraState.duration = FIREWORKS_SHOW_CONFIG.cameraGlideInSec;
+    skyCameraState.postIdleSec = 0;
+    skyCameraState.fromPos.copy(camera.position);
+    skyCameraState.fromTarget.copy(controls.target);
+    skyCameraState.toPos.set(
+      skyPreset.position.x,
+      skyPreset.position.y,
+      skyPreset.position.z
+    );
+    skyCameraState.toTarget.set(
+      skyPreset.target.x,
+      skyPreset.target.y,
+      skyPreset.target.z
+    );
 
-  const fwFlashLight = new THREE.PointLight(0xffd166, 0, 28, 1.4);
-  fwFlashLight.position.set(0, 10.5, -2);
-  scene.add(fwFlashLight);
-
-  function spawnFireworkBurst(
-    cx: number,
-    cy: number,
-    cz: number,
-    primaryHex: number,
-    secondaryHex: number
-  ): void {
-    const c1 = new THREE.Color(primaryHex);
-    const c2 = new THREE.Color(secondaryHex);
-    const cWhite = new THREE.Color(0xfff9e6);
-    const count = 92;
-
-    for (let i = 0; i < count; i++) {
-      if (fwParticles.length >= MAX_FW_PARTICLES) {
-        fwParticles.shift();
-      }
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const speed = 2.6 + Math.random() * 4.4;
-      const pick = i % 5 === 0 ? cWhite : i % 2 === 0 ? c1 : c2;
-
-      fwParticles.push({
-        x: cx,
-        y: cy,
-        z: cz,
-        vx: Math.sin(phi) * Math.cos(theta) * speed,
-        vy: Math.cos(phi) * speed + 0.85,
-        vz: Math.sin(phi) * Math.sin(theta) * speed,
-        r: pick.r,
-        g: pick.g,
-        b: pick.b,
-        age: 0,
-        life: 1.55 + Math.random() * 0.95,
-      });
-    }
-
-    fwFlashLight.color.setHex(primaryHex);
-    fwFlashLight.position.set(cx, cy, cz);
-    fwFlashLight.intensity = 6.5;
-  }
-
-  function triggerFireworks(): void {
-    const palette: Array<[number, number]> = [
-      [0xffd166, 0xff9f1c], // Warm gold
-      [0xff6b9d, 0xffc2d4], // Romantic rose
-      [0x72efdd, 0x4cc9f0], // Winter ice
-      [0xff4d5a, 0xffd166], // Christmas ruby & gold
-      [0xd0a2ff, 0xff85ad], // Dreamy lavender & rose
-      [0xffdf6b, 0xfff5d6], // Champagne starburst
-      [0xff5c8a, 0xffe082], // Finale crimson-gold
-    ];
-    const spots: Array<[number, number, number]> = [
-      [-4.2, 9.8, -3.5],
-      [4.5, 10.6, -3.0],
-      [0.0, 12.2, -4.5],
-      [-5.6, 8.6, 1.5],
-      [5.4, 9.2, 1.8],
-      [-2.2, 11.4, -2.2],
-      [2.4, 11.8, -2.5],
-    ];
-    for (let i = 0; i < spots.length; i++) {
-      const [x, y, z] = spots[i];
-      const [c1, c2] = palette[i % palette.length];
-      fwQueue.push({
-        delay: i * 0.52,
-        x,
-        y,
-        z,
-        colorHex: c1,
-        secondaryHex: c2,
-      });
-    }
-  }
-
-  function updateFireworks(dt: number, elapsed: number): void {
-    for (let i = fwQueue.length - 1; i >= 0; i--) {
-      fwQueue[i].delay -= dt;
-      if (fwQueue[i].delay <= 0) {
-        const item = fwQueue.splice(i, 1)[0];
-        spawnFireworkBurst(
-          item.x,
-          item.y,
-          item.z,
-          item.colorHex,
-          item.secondaryHex
-        );
-      }
-    }
-
-    if (fwFlashLight.intensity > 0.01) {
-      fwFlashLight.intensity *= Math.exp(-4.5 * dt);
-    } else {
-      fwFlashLight.intensity = 0;
-    }
-
-    let activeCount = 0;
-    const drag = Math.exp(-1.55 * dt);
-
-    for (let i = fwParticles.length - 1; i >= 0; i--) {
-      const p = fwParticles[i];
-      p.age += dt;
-      if (p.age >= p.life) {
-        fwParticles.splice(i, 1);
-        continue;
-      }
-
-      p.vx *= drag;
-      p.vy = p.vy * drag - 2.65 * dt;
-      p.vz *= drag;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-
-      const t = p.age / p.life;
-      const fade = Math.pow(1 - t, 1.5);
-      const twinkle = 0.72 + Math.sin(elapsed * 22 + i * 1.9) * 0.28;
-      const lum = fade * twinkle;
-
-      const i3 = activeCount * 3;
-      fwPositions[i3] = p.x;
-      fwPositions[i3 + 1] = p.y;
-      fwPositions[i3 + 2] = p.z;
-      fwColors[i3] = p.r * lum;
-      fwColors[i3 + 1] = p.g * lum;
-      fwColors[i3 + 2] = p.b * lum;
-      activeCount++;
-    }
-
-    fwGeo.setDrawRange(0, activeCount);
-    if (activeCount > 0 || fwParticles.length === 0) {
-      fwGeo.attributes.position.needsUpdate = true;
-      fwGeo.attributes.color.needsUpdate = true;
-    }
+    fireworksShow.trigger({
+      ...options,
+      isMobile: mobileView,
+    });
   }
 
   let wasMobile = mobileInit;
@@ -1054,7 +1024,9 @@ export function createChristmasScene(
     camera.aspect = w / h;
     camera.fov = preset.fov;
     camera.updateProjectionMatrix();
-    controls.maxDistance = preset.maxDistance;
+    controls.maxDistance = fireworksShow.isActive()
+      ? Math.max(preset.maxDistance, 30)
+      : preset.maxDistance;
     fog.density = preset.fogDensity;
 
     if (nowMobile !== wasMobile) {
@@ -1082,13 +1054,16 @@ export function createChristmasScene(
     updateEnvironment,
     startCinematicEntrance,
     triggerFireworks,
+    isFireworksActive: () =>
+      skyCameraState.phase !== 'idle' || fireworksShow.isActive(),
     getSnowmanStatus: snowmanBuilder.getStatus,
     dispose: () => {
       window.removeEventListener('resize', handleResize);
       controls.removeEventListener('start', cancelCinematic);
-      fwGeo.dispose();
-      fwMat.dispose();
-      fwGlowTex.dispose();
+      renderer.domElement.removeEventListener('wheel', handleWheelGuard);
+      renderer.domElement.removeEventListener('touchmove', handleTouchMoveGuard);
+      controls.enabled = true;
+      fireworksShow.dispose();
       parkBenches.dispose();
       snowmanBuilder.dispose();
       controls.dispose();

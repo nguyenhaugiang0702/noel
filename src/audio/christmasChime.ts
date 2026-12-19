@@ -9,6 +9,8 @@ export interface ChristmasChime {
   playWishLaunch: () => void;
   playWishOpen: () => void;
   playFireworkBurst: () => void;
+  playFireworkPop: () => void;
+  playFireworkFinale: () => void;
   dispose: () => void;
 }
 
@@ -56,6 +58,38 @@ export function createChristmasChime(): ChristmasChime {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  /** Soft filtered noise thump mimicking a distant festive firework burst */
+  function playSoftBoom(gainLevel = 0.09, duration = 0.42): void {
+    if (!enabled) return;
+    ensureContext();
+    if (!ctx) return;
+
+    const sampleCount = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.pow(1 - i / sampleCount, 2.3);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(520, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(110, ctx.currentTime + duration);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainLevel, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
   }
 
   function setEnabled(next: boolean, withFeedback = false): boolean {
@@ -116,6 +150,21 @@ export function createChristmasChime(): ChristmasChime {
       playNote(1318.51, 0.34, 0.75, 0.055);
       playNote(1567.98, 0.48, 0.9, 0.05);
       playNote(2093.0, 0.64, 0.95, 0.04);
+    },
+    playFireworkPop: () => {
+      playSoftBoom(0.085, 0.38);
+      playNote(1174.66, 0.04, 0.32, 0.032);
+      playNote(1567.98, 0.11, 0.38, 0.028);
+    },
+    playFireworkFinale: () => {
+      playSoftBoom(0.125, 0.58);
+      playNote(523.25, 0.05, 0.55, 0.055);
+      playNote(659.25, 0.13, 0.6, 0.055);
+      playNote(783.99, 0.22, 0.68, 0.06);
+      playNote(1046.5, 0.32, 0.85, 0.065);
+      playNote(1318.51, 0.44, 0.95, 0.055);
+      playNote(1567.98, 0.58, 1.05, 0.05);
+      playNote(2093.0, 0.74, 1.15, 0.042);
     },
     dispose: () => {
       enabled = false;

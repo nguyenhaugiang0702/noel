@@ -2850,7 +2850,42 @@ body.is-cursor-busy * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.memory-header-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.memory-speed-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 140, 0.34);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff4d4;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.memory-speed-btn:hover {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: rgba(255, 209, 102, 0.72);
+}
+
+.memory-speed-btn.is-active {
+  background: linear-gradient(135deg, rgba(255, 77, 125, 0.45), rgba(255, 209, 102, 0.38));
+  border-color: #ffd166;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.32);
 }
 
 .memory-album-label {

@@ -170,6 +170,50 @@ export const COUPLE_MEDIA_CONFIG = {
   photoNoCaptionHoldMs: 5200,
   /** Tỷ lệ giảm âm lượng nhạc nền (0..1) khi đang phát giọng nói ghi âm */
   bgmDuckMultiplier: 0.16,
+  /** Hệ số tăng tốc gõ chữ khi bật chế độ Tua nhanh cho 10 tấm ảnh */
+  photoFastSpeedMultiplier: 3.8,
+  /** Thời gian dừng đọc (ms) sau mỗi ảnh khi bật chế độ Tua nhanh */
+  photoFastHoldAfterDoneMs: 550,
+  /** Thời gian giữ ảnh không caption (ms) khi bật chế độ Tua nhanh */
+  photoFastNoCaptionHoldMs: 1100,
+} as const;
+
+/* ============================================================================
+ * 6c. MÀN BẮN PHÁO HOA 3D TIA SÁNG + SỐ NGÀY YÊU NHAU & TRÁI TIM (fireworksShow.ts)
+ * ========================================================================== */
+export const FIREWORKS_SHOW_CONFIG = {
+  /** Số đợt pháo hoa màu dạng tia bắn mở màn trước màn số ngày yêu nhau (10 lần 10 màu) */
+  colorBurstCount: 10,
+  /** Khoảng cách thời gian (giây) giữa các quả pháo hoa màu */
+  colorBurstIntervalSec: 0.92,
+  /** Số lượng tia sáng bắn bung ra ở mỗi quả pháo hoa màu */
+  streakRayCount: 136,
+  /** Thời gian (giây) tên lửa pháo hoa bay từ sau cây thông lên điểm nổ */
+  rocketFlightSec: 0.68,
+  /** Thời lượng tồn tại trung bình (giây) của mỗi tia pháo hoa màu trước khi tan hết */
+  streakLifeSec: 4.1,
+  /** Tỷ lệ (0..1) thời lượng đầu tia sáng giữ rực rỡ trên trời trước khi bắt đầu tan mờ */
+  streakHoldRatio: 0.5,
+  /** Độ trễ (giây) sau đợt màu thứ 10 rồi mới phóng quả pháo hoa cuối (số ngày + trái tim) */
+  finaleLaunchOffsetSec: 1.7,
+  /** Thời lượng (giây) vẽ 2 tia sáng thành hình trái tim bao quanh số ngày yêu nhau */
+  heartDrawDurationSec: 1.45,
+  /** Thời gian (giây) giữ sáng số ngày yêu nhau & trái tim trên bầu trời trước khi tan dần */
+  finaleHoldSec: 6.2,
+  /** Thời gian (giây) số ngày yêu nhau & trái tim tan ra rơi nhẹ và mờ dần */
+  finaleDissolveSec: 4.6,
+  /** Thời gian (giây) di chuyển camera xuống gần mặt đất ngước lên bầu trời */
+  cameraGlideInSec: 1.75,
+  /** Góc nhìn từ mặt đất ngước lên trời trên Desktop (vẫn thấy trọn cây thông chính) */
+  cameraDesktop: {
+    position: { x: 0, y: 1.55, z: 19.2 },
+    target: { x: 0, y: 8.6, z: -1.0 },
+  },
+  /** Góc nhìn từ mặt đất ngước lên trời trên Mobile (vẫn thấy trọn cây thông & trái tim) */
+  cameraMobile: {
+    position: { x: 0, y: 1.75, z: 25.0 },
+    target: { x: 0, y: 8.8, z: -1.0 },
+  },
 } as const;
 
 /* ============================================================================
