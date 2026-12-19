@@ -73,11 +73,13 @@ export function markFireworksFiredForRoom(roomSlug: string): void {
   writeProgressStore(store);
 }
 
-export function hasCompletedTour(scope: 'public' | 'couple'): boolean {
+export type TourScope = 'public' | 'couple' | 'wishForm' | 'coupleForm';
+
+export function hasCompletedTour(scope: TourScope): boolean {
   return readProgressStore().completedTours.includes(scope);
 }
 
-export function markTourCompleted(scope: 'public' | 'couple'): void {
+export function markTourCompleted(scope: TourScope): void {
   const store = readProgressStore();
   if (store.completedTours.includes(scope)) return;
   store.completedTours.push(scope);

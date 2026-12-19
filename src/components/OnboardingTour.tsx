@@ -4,10 +4,11 @@ import { useEffect, useRef } from 'react';
 import { type DriveStep, type Driver, driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { ONBOARDING_TOUR_LABELS } from '../config/labelConst';
+import type { TourScope } from '../lib/wishReadProgress';
 
 interface OnboardingTourProps {
-  mode: 'public' | 'couple';
-  onSetMenuOpen: (open: boolean) => void;
+  mode: TourScope;
+  onSetMenuOpen?: (open: boolean) => void;
   onFinish: () => void;
   onSkip: () => void;
 }
@@ -25,13 +26,34 @@ export default function OnboardingTour({
     const rawSteps =
       mode === 'couple'
         ? ONBOARDING_TOUR_LABELS.coupleSteps
+        : mode === 'wishForm'
+        ? ONBOARDING_TOUR_LABELS.wishFormSteps
+        : mode === 'coupleForm'
+        ? ONBOARDING_TOUR_LABELS.coupleFormSteps
         : ONBOARDING_TOUR_LABELS.publicSteps;
+    const isModalFormTour = mode === 'wishForm' || mode === 'coupleForm';
 
     let completed = false;
     let disposed = false;
     let menuOpenNow = false;
     let navTimer: number | null = null;
     let instance: Driver | null = null;
+
+    function driveStepWithScroll(targetIdx: number): void {
+      if (!instance || disposed) return;
+      const spec = rawSteps[targetIdx];
+      if (isModalFormTour && spec?.targetSelector) {
+        const el = document.querySelector<HTMLElement>(spec.targetSelector);
+        if (el) {
+          el.scrollIntoView({ behavior: 'instant', block: 'center' });
+          requestAnimationFrame(() => {
+            if (!disposed) instance?.drive(targetIdx);
+          });
+          return;
+        }
+      }
+      instance.drive(targetIdx);
+    }
 
     function navigateWithMenuSync(targetIdx: number): void {
       if (!instance || disposed) return;
@@ -49,16 +71,16 @@ export default function OnboardingTour({
       const needOpen = nextSpec.requiresMenuOpen;
       const justOpeningMenu = needOpen && !menuOpenNow;
       menuOpenNow = needOpen;
-      callbacksRef.current.onSetMenuOpen(needOpen);
+      callbacksRef.current.onSetMenuOpen?.(needOpen);
 
       if (justOpeningMenu) {
         // Wait for .action-bar drop animation (180ms) to settle so spotlight aligns pixel-perfectly
         navTimer = window.setTimeout(() => {
           navTimer = null;
-          if (!disposed) instance?.drive(targetIdx);
+          driveStepWithScroll(targetIdx);
         }, 210);
       } else {
-        instance.drive(targetIdx);
+        driveStepWithScroll(targetIdx);
       }
     }
 
@@ -120,7 +142,7 @@ export default function OnboardingTour({
       },
       onDestroyed: (_el, _step, opts) => {
         if (disposed) return;
-        callbacksRef.current.onSetMenuOpen(false);
+        callbacksRef.current.onSetMenuOpen?.(false);
         if (completed || opts.reason === 'done') {
           callbacksRef.current.onFinish();
         } else {
@@ -129,13 +151,13 @@ export default function OnboardingTour({
       },
     });
 
-    // Ensure menu starts closed for Step 1 (center welcome), then launch the spotlight tour
-    callbacksRef.current.onSetMenuOpen(false);
+    // Ensure menu starts closed for Step 1, then launch the spotlight tour
+    callbacksRef.current.onSetMenuOpen?.(false);
     const startTimer = window.setTimeout(() => {
       if (!disposed) {
-        instance?.drive(0);
+        driveStepWithScroll(0);
       }
-    }, 40);
+    }, 60);
 
     return () => {
       disposed = true;
@@ -143,7 +165,7 @@ export default function OnboardingTour({
       if (navTimer !== null) {
         window.clearTimeout(navTimer);
       }
-      callbacksRef.current.onSetMenuOpen(false);
+      callbacksRef.current.onSetMenuOpen?.(false);
       if (instance?.isActive()) {
         instance.destroy();
       }

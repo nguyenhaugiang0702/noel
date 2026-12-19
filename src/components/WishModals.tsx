@@ -41,9 +41,15 @@ import {
   type CompressedPhotoResult,
   compressImageFile,
 } from '../lib/imageCompress';
-import { hasReadWish, markWishRead } from '../lib/wishReadProgress';
+import {
+  hasCompletedTour,
+  hasReadWish,
+  markTourCompleted,
+  markWishRead,
+} from '../lib/wishReadProgress';
 import VintageLetterPaper from './VintageLetterReader';
 import PhotoMemorySlideshow from './PhotoMemorySlideshow';
+import OnboardingTour from './OnboardingTour';
 
 export function computeDaysTogether(
   dateStr: string | null | undefined
@@ -671,8 +677,15 @@ export function WishComposerModal({
   const [starColor, setStarColor] = useState<StarColor>('gold');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showWishTour, setShowWishTour] = useState(false);
 
   useBusyCursor(submitting);
+
+  useEffect(() => {
+    if (hasCompletedTour('wishForm')) return;
+    const t = window.setTimeout(() => setShowWishTour(true), 240);
+    return () => window.clearTimeout(t);
+  }, []);
 
   function handleSafeClose(): void {
     if (submitting) return;
@@ -744,15 +757,26 @@ export function WishComposerModal({
               {MODAL_LABELS.wishComposer.subtitle}
             </p>
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={COMMON_LABELS.closeAria}
-            disabled={submitting}
-            onClick={handleSafeClose}
-          >
-            ✕
-          </button>
+          <div className="modal-header-actions">
+            <button
+              type="button"
+              className="modal-guide-btn"
+              disabled={submitting}
+              title="Hướng dẫn từng bước tạo điều ước"
+              onClick={() => setShowWishTour(true)}
+            >
+              ❓ Hướng dẫn
+            </button>
+            <button
+              type="button"
+              className="modal-close"
+              aria-label={COMMON_LABELS.closeAria}
+              disabled={submitting}
+              onClick={handleSafeClose}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit}>
@@ -765,7 +789,7 @@ export function WishComposerModal({
             )}
 
             <fieldset className="modal-fieldset" disabled={submitting}>
-              <div className="form-row-2">
+              <div className="form-row-2" data-tour="wish-names">
                 <label className="field">
                   <span>Từ bạn *</span>
                   <input
@@ -790,7 +814,7 @@ export function WishComposerModal({
                 </label>
               </div>
 
-              <label className="field">
+              <label className="field" data-tour="wish-message">
                 <span>
                   Lời chúc / Điều ước * ({message.length}/
                   {WISH_TEXT_LIMITS.publicMessageMax})
@@ -805,7 +829,7 @@ export function WishComposerModal({
                 />
               </label>
 
-              <div className="field">
+              <div className="field" data-tour="wish-color">
                 <span>Chọn màu ngôi sao phát sáng</span>
                 <div className="color-picker-row">
                   {STAR_COLOR_LIST.map((c) => (
@@ -846,6 +870,7 @@ export function WishComposerModal({
               <button
                 type="submit"
                 className="btn btn-gold"
+                data-tour="wish-submit"
                 disabled={submitting}
               >
                 {submitting ? (
@@ -861,6 +886,19 @@ export function WishComposerModal({
           </div>
         </form>
       </div>
+      {showWishTour && !submitting && (
+        <OnboardingTour
+          mode="wishForm"
+          onFinish={() => {
+            markTourCompleted('wishForm');
+            setShowWishTour(false);
+          }}
+          onSkip={() => {
+            markTourCompleted('wishForm');
+            setShowWishTour(false);
+          }}
+        />
+      )}
       {submitting && (
         <ModalBusyOverlay label={MODAL_LABELS.wishComposer.busyOverlay} />
       )}
@@ -873,11 +911,17 @@ export function WishComposerModal({
  * ========================================================================== */
 interface CoupleCreatorModalProps {
   supabaseConfigured: boolean;
+  hidden?: boolean;
+  fireworksRunning?: boolean;
+  onPreviewFireworks?: (days: number | null) => void;
   onClose: () => void;
 }
 
 export function CoupleCreatorModal({
   supabaseConfigured,
+  hidden = false,
+  fireworksRunning = false,
+  onPreviewFireworks,
   onClose,
 }: CoupleCreatorModalProps) {
   const [senderName, setSenderName] = useState('');
@@ -917,10 +961,17 @@ export function CoupleCreatorModal({
   const recTimerRef = useRef<number | null>(null);
   const recChunksRef = useRef<Blob[]>([]);
 
-  // Live draft preview modal
+  // Live draft preview modal & step-by-step creation tour
   const [showDraftPreview, setShowDraftPreview] = useState(false);
+  const [showCoupleTour, setShowCoupleTour] = useState(false);
 
   useBusyCursor(submitting || compressing);
+
+  useEffect(() => {
+    if (hasCompletedTour('coupleForm')) return;
+    const t = window.setTimeout(() => setShowCoupleTour(true), 240);
+    return () => window.clearTimeout(t);
+  }, []);
 
   function stopVoiceRecorder(discard = false): void {
     if (recTimerRef.current !== null) {
@@ -1346,7 +1397,12 @@ export function CoupleCreatorModal({
   }
 
   return (
-    <div className={`modal-backdrop ${submitting ? 'is-busy' : ''}`}>
+    <div
+      className={`modal-backdrop ${submitting ? 'is-busy' : ''} ${
+        hidden ? 'is-hidden-for-preview' : ''
+      }`}
+      aria-hidden={hidden || undefined}
+    >
       <div
         className="modal-card modal-card-wide glass"
         role="dialog"
@@ -1367,15 +1423,28 @@ export function CoupleCreatorModal({
                 : MODAL_LABELS.coupleCreator.subtitle}
             </p>
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={COMMON_LABELS.closeAria}
-            disabled={submitting}
-            onClick={handleSafeClose}
-          >
-            ✕
-          </button>
+          <div className="modal-header-actions">
+            {!createdSlug && (
+              <button
+                type="button"
+                className="modal-guide-btn"
+                disabled={submitting}
+                title="Hướng dẫn chi tiết cách tạo link cặp đôi"
+                onClick={() => setShowCoupleTour(true)}
+              >
+                ❓ Hướng dẫn
+              </button>
+            )}
+            <button
+              type="button"
+              className="modal-close"
+              aria-label={COMMON_LABELS.closeAria}
+              disabled={submitting}
+              onClick={handleSafeClose}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {createdSlug ? (
@@ -1458,7 +1527,7 @@ export function CoupleCreatorModal({
                   </div>
                 )}
 
-            <div className="form-row-2">
+            <div className="form-row-2" data-tour="couple-names">
               <label className="field">
                 <span>Tên của bạn *</span>
                 <input
@@ -1483,7 +1552,7 @@ export function CoupleCreatorModal({
               </label>
             </div>
 
-            <div className="form-row-2">
+            <div className="form-row-2" data-tour="couple-anniversary">
               <label className="field">
                 <span>Tiêu đề không gian (tuỳ chọn)</span>
                 <input
@@ -1521,7 +1590,7 @@ export function CoupleCreatorModal({
                     >
                       {anniversaryDate && parseIsoDateOnly(anniversaryDate)
                         ? formatDateDisplay(parseIsoDateOnly(anniversaryDate)!)
-                        : 'Chọn ngày kỷ niệm...'}
+                        : 'Chọn ngày...'}
                     </span>
                   </button>
                   {anniversaryDate && (
@@ -1535,7 +1604,34 @@ export function CoupleCreatorModal({
                       ✕
                     </button>
                   )}
+                  {onPreviewFireworks && (
+                    <button
+                      type="button"
+                      className="noel-fw-preview-btn"
+                      disabled={submitting || fireworksRunning}
+                      title={
+                        previewDaysTogether !== null
+                          ? MODAL_LABELS.coupleCreator.previewFireworksWithDaysTooltip(
+                              previewDaysTogether
+                            )
+                          : MODAL_LABELS.coupleCreator.previewFireworksNoDateTooltip
+                      }
+                      onClick={() => onPreviewFireworks(previewDaysTogether)}
+                    >
+                      <span aria-hidden="true">🎆</span>
+                      <span>
+                        {MODAL_LABELS.coupleCreator.previewFireworksBtn}
+                      </span>
+                    </button>
+                  )}
                 </div>
+                <span className="field-inline-hint">
+                  {previewDaysTogether !== null
+                    ? MODAL_LABELS.coupleCreator.anniversaryFireworksHintWithDays(
+                        previewDaysTogether
+                      )
+                    : MODAL_LABELS.coupleCreator.anniversaryFireworksHintEmpty}
+                </span>
               </div>
             </div>
 
@@ -1554,7 +1650,7 @@ export function CoupleCreatorModal({
               />
             )}
 
-            <label className="field">
+            <label className="field" data-tour="couple-message">
               <span>
                 Lời chúc / Bức thư gửi người ấy * ({message.length}/
                 {WISH_TEXT_LIMITS.coupleMessageMax})
@@ -1569,7 +1665,7 @@ export function CoupleCreatorModal({
               />
             </label>
 
-            <div className="field">
+            <div className="field" data-tour="couple-color">
               <span>Màu ngôi sao điều ước</span>
               <div className="color-picker-row">
                 {STAR_COLOR_LIST.map((c) => (
@@ -1592,7 +1688,7 @@ export function CoupleCreatorModal({
               </div>
             </div>
 
-            <div className="field">
+            <div className="field" data-tour="couple-photos">
               <span>
                 Ảnh kỷ niệm treo lên cây thông ({photos.length}/
                 {MAX_UPLOAD_PHOTOS} ảnh • bấm ảnh để xem lớn)
@@ -1639,7 +1735,7 @@ export function CoupleCreatorModal({
             </div>
 
             {/* Custom Song (.mp3/.m4a) File Upload Only */}
-            <div className="field">
+            <div className="field" data-tour="couple-audio">
               <span>{COUPLE_EXPERIENCE_LABELS.audioSectionTitle}</span>
               <div className="media-box">
                 <div className="custom-audio-upload-box">
@@ -1687,7 +1783,7 @@ export function CoupleCreatorModal({
             </div>
 
             {/* In-Browser Voice Message Recorder */}
-            <div className="field">
+            <div className="field" data-tour="couple-voice">
               <span>{COUPLE_EXPERIENCE_LABELS.voiceSectionTitle}</span>
               <div className="media-box">
                 <div className="voice-recorder-controls">
@@ -1756,7 +1852,7 @@ export function CoupleCreatorModal({
               </div>
             </div>
 
-            <div className="advanced-toggle-row">
+            <div className="advanced-toggle-row" data-tour="couple-advanced">
               <button
                 type="button"
                 className="link-toggle"
@@ -1835,7 +1931,7 @@ export function CoupleCreatorModal({
             </div>
 
             <div className="modal-footer">
-              <div className="modal-actions">
+              <div className="modal-actions" data-tour="couple-actions">
                 <button
                   type="button"
                   className="btn glass"
@@ -1877,6 +1973,24 @@ export function CoupleCreatorModal({
         )}
       </div>
 
+      {showCoupleTour &&
+        !hidden &&
+        !createdSlug &&
+        !submitting &&
+        !showDraftPreview && (
+        <OnboardingTour
+          mode="coupleForm"
+          onFinish={() => {
+            markTourCompleted('coupleForm');
+            setShowCoupleTour(false);
+          }}
+          onSkip={() => {
+            markTourCompleted('coupleForm');
+            setShowCoupleTour(false);
+          }}
+        />
+      )}
+
       {showDraftPreview &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1911,6 +2025,14 @@ export function CoupleCreatorModal({
             }
             isPreview
             onSelectWish={() => {}}
+            onTriggerFireworks={
+              onPreviewFireworks
+                ? () => {
+                    setShowDraftPreview(false);
+                    onPreviewFireworks(previewDaysTogether);
+                  }
+                : undefined
+            }
             onClose={() => setShowDraftPreview(false)}
           />,
           document.body
@@ -2876,6 +2998,231 @@ export function RoomLockOverlay({
       </div>
       {loading && (
         <ModalBusyOverlay label={MODAL_LABELS.roomLock.busyOverlay} />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 5B. Fireworks Test Modal (Preview 10-color show + heart with custom days)
+ * ========================================================================== */
+const FIREWORKS_TEST_PRESETS = [100, 365, 500, 1000] as const;
+
+interface FireworksTestModalProps {
+  defaultDays?: number | null;
+  onClose: () => void;
+  onLaunch: (days: number | null) => void;
+}
+
+export function FireworksTestModal({
+  defaultDays = null,
+  onClose,
+  onLaunch,
+}: FireworksTestModalProps) {
+  const [daysInput, setDaysInput] = useState<string>(() =>
+    defaultDays && defaultDays > 0 ? String(defaultDays) : '365'
+  );
+  const [anniversaryDate, setAnniversaryDate] = useState('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [error, setError] = useState('');
+
+  const trimmed = daysInput.trim();
+  const parsedPreview =
+    trimmed === ''
+      ? null
+      : /^\d+$/.test(trimmed)
+        ? Number.parseInt(trimmed, 10)
+        : Number.NaN;
+
+  function handleSubmit(e: FormEvent): void {
+    e.preventDefault();
+    if (trimmed === '') {
+      setError('');
+      onLaunch(null);
+      onClose();
+      return;
+    }
+
+    if (
+      !/^\d+$/.test(trimmed) ||
+      Number.isNaN(parsedPreview) ||
+      parsedPreview === null ||
+      parsedPreview < 1 ||
+      parsedPreview > 99999
+    ) {
+      setError(
+        'Vui lòng nhập số ngày nguyên từ 1 đến 99.999 (hoặc để trống để bắn chữ NOEL).'
+      );
+      return;
+    }
+
+    setError('');
+    onLaunch(parsedPreview);
+    onClose();
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <div
+        className="modal-card glass"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fw-test-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <button
+            type="button"
+            className="modal-close"
+            aria-label={COMMON_LABELS.closeAria}
+            onClick={onClose}
+          >
+            ✕
+          </button>
+          <h2 id="fw-test-modal-title">{MODAL_LABELS.fireworksTest.title}</h2>
+          <p className="modal-subtitle">{MODAL_LABELS.fireworksTest.subtitle}</p>
+        </div>
+
+        <form className="modal-form" onSubmit={handleSubmit}>
+          <div className="modal-body">
+            <label className="field">
+              <span>{MODAL_LABELS.fireworksTest.daysLabel}</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={5}
+                autoFocus
+                placeholder={MODAL_LABELS.fireworksTest.daysPlaceholder}
+                value={daysInput}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^\d]/g, '').slice(0, 5);
+                  setDaysInput(cleaned);
+                  setAnniversaryDate('');
+                  if (error) setError('');
+                }}
+              />
+            </label>
+
+            <div className="field">
+              <span>Chọn nhanh mốc kỷ niệm</span>
+              <div className="fw-preset-row">
+                {FIREWORKS_TEST_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`fw-preset-chip ${
+                      trimmed === String(preset) ? 'active' : ''
+                    }`}
+                    onClick={() => {
+                      setDaysInput(String(preset));
+                      setAnniversaryDate('');
+                      setError('');
+                    }}
+                  >
+                    ❤️ {preset} ngày
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`fw-preset-chip ${trimmed === '' ? 'active' : ''}`}
+                  onClick={() => {
+                    setDaysInput('');
+                    setAnniversaryDate('');
+                    setError('');
+                  }}
+                >
+                  ✨ Chữ NOEL
+                </button>
+              </div>
+            </div>
+
+            <div className="field">
+              <span className="field-label">
+                {MODAL_LABELS.fireworksTest.calendarHintLabel}
+              </span>
+              <div className="noel-datetime-trigger-row">
+                <button
+                  type="button"
+                  className="noel-datetime-trigger"
+                  onClick={() => setShowDatePicker(true)}
+                >
+                  <span>📅</span>
+                  <span
+                    className={
+                      anniversaryDate
+                        ? 'noel-datetime-value'
+                        : 'noel-datetime-placeholder'
+                    }
+                  >
+                    {anniversaryDate && parseIsoDateOnly(anniversaryDate)
+                      ? `${formatDateDisplay(parseIsoDateOnly(anniversaryDate)!)} (${computeDaysTogether(anniversaryDate) ?? 1} ngày)`
+                      : MODAL_LABELS.fireworksTest.calendarPlaceholder}
+                  </span>
+                </button>
+                {anniversaryDate && (
+                  <button
+                    type="button"
+                    className="noel-datetime-clear"
+                    title="Xoá ngày đã chọn"
+                    aria-label="Xoá ngày đã chọn"
+                    onClick={() => setAnniversaryDate('')}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="modal-notice">
+              <span>
+                💖 Trái tim trên bầu trời sẽ hiện:{' '}
+                <strong>
+                  {trimmed === ''
+                    ? 'NOEL'
+                    : parsedPreview && !Number.isNaN(parsedPreview)
+                      ? `${parsedPreview}`
+                      : '—'}
+                </strong>
+              </span>
+              <br />
+              <span>{MODAL_LABELS.fireworksTest.note}</span>
+            </div>
+
+            {error && <p className="form-error">{error}</p>}
+          </div>
+
+          <div className="modal-footer">
+            <div className="modal-actions">
+              <button type="button" className="btn glass" onClick={onClose}>
+                {COMMON_LABELS.cancel}
+              </button>
+              <button type="submit" className="btn btn-gold">
+                {MODAL_LABELS.fireworksTest.submitBtn}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {showDatePicker && (
+        <AnniversaryDateModal
+          initialValue={anniversaryDate}
+          onConfirm={(pickedIso) => {
+            setAnniversaryDate(pickedIso);
+            const computed = computeDaysTogether(pickedIso);
+            if (computed !== null) {
+              setDaysInput(String(Math.min(99999, Math.max(1, computed))));
+            }
+            setError('');
+            setShowDatePicker(false);
+          }}
+          onClear={() => {
+            setAnniversaryDate('');
+            setShowDatePicker(false);
+          }}
+          onClose={() => setShowDatePicker(false)}
+        />
       )}
     </div>
   );

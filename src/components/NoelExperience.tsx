@@ -50,6 +50,7 @@ import {
   type AdminDeleteScope,
   AdminWishesModal,
   CoupleCreatorModal,
+  FireworksTestModal,
   RoomLockOverlay,
   RoomShareModal,
   TreePhotoUploadModal,
@@ -118,7 +119,11 @@ export default function NoelExperience({
   // Modal controls
   const [showWishComposer, setShowWishComposer] = useState(false);
   const [showCoupleCreator, setShowCoupleCreator] = useState(false);
+  const [hideCoupleModalForFireworks, setHideCoupleModalForFireworks] =
+    useState(false);
+  const restoreCoupleModalAfterFireworksRef = useRef(false);
   const [showPhotoUploader, setShowPhotoUploader] = useState(false);
+  const [showFireworksTest, setShowFireworksTest] = useState(false);
   const [showRoomShare, setShowRoomShare] = useState(false);
   const [showAdminManager, setShowAdminManager] = useState(false);
   const [deletingWishId, setDeletingWishId] = useState<string | null>(null);
@@ -151,6 +156,7 @@ export default function NoelExperience({
       showWishComposer ||
       showCoupleCreator ||
       showPhotoUploader ||
+      showFireworksTest ||
       showRoomShare ||
       showAdminManager
     ) {
@@ -179,6 +185,7 @@ export default function NoelExperience({
     showWishComposer,
     showCoupleCreator,
     showPhotoUploader,
+    showFireworksTest,
     showRoomShare,
     showAdminManager,
   ]);
@@ -567,57 +574,91 @@ export default function NoelExperience({
     [coupleRoom?.anniversaryDate]
   );
 
-  const handleTriggerFireworks = useCallback(() => {
-    if (fireworksRunning) return;
-    // Return any spread gallery photos back onto the tree so the sky stays unobstructed
-    photoMgrRef.current?.closeZoomedPhoto();
-    if (photoLayoutModeRef.current === 'GALLERY') {
-      photoLayoutModeRef.current = 'NORMAL';
-      setPhotoLayoutMode('NORMAL');
-    }
-    setMobileMenuOpen(false);
-    if (roomSlug) {
-      markFireworksFiredForRoom(roomSlug);
-      setHasFiredFireworks(true);
-    }
-    if (wishes[0]?.id) {
-      markWishRead(wishes[0].id);
-      setHasReadPrimaryWish(true);
-    }
-    setFireworksRunning(true);
-    if (!userMutedRef.current) {
-      chimeRef.current?.setEnabled(true, false);
-      // Gently lower BGM slightly during fireworks so launch whistles & booms pop clearly
-      bgmRef.current?.setVolumeMultiplier(0.55);
-    } else {
-      chimeRef.current?.preloadFireworkSfx();
-    }
-    christmasRef.current?.triggerFireworks({
-      daysTogether: coupleDaysTogether,
-      onLaunchSound: (kind) => {
-        chimeRef.current?.playFireworkLaunch(kind === 'finale');
-      },
-      onBurstSound: (kind) => {
-        if (kind === 'finale') {
-          chimeRef.current?.playFireworkFinale();
-        } else if (kind === 'heartDone') {
-          chimeRef.current?.playFireworkHeartFlare();
-        } else {
-          chimeRef.current?.playFireworkPop();
+  const launchFireworksShow = useCallback(
+    (daysOverride: number | null, markRoomProgress: boolean) => {
+      if (fireworksRunning) return;
+      // Return any spread gallery photos back onto the tree so the sky stays unobstructed
+      photoMgrRef.current?.closeZoomedPhoto();
+      if (photoLayoutModeRef.current === 'GALLERY') {
+        photoLayoutModeRef.current = 'NORMAL';
+        setPhotoLayoutMode('NORMAL');
+      }
+      setMobileMenuOpen(false);
+      if (markRoomProgress) {
+        if (roomSlug) {
+          markFireworksFiredForRoom(roomSlug);
+          setHasFiredFireworks(true);
         }
-      },
-      onFinished: () => {
-        setFireworksRunning(false);
-        bgmRef.current?.setVolumeMultiplier(1);
-      },
-    });
-  }, [coupleDaysTogether, fireworksRunning, roomSlug, wishes]);
+        if (wishes[0]?.id) {
+          markWishRead(wishes[0].id);
+          setHasReadPrimaryWish(true);
+        }
+      }
+      setFireworksRunning(true);
+      if (!userMutedRef.current) {
+        chimeRef.current?.setEnabled(true, false);
+        // Gently lower BGM slightly during fireworks so launch whistles & booms pop clearly
+        bgmRef.current?.setVolumeMultiplier(0.55);
+      } else {
+        chimeRef.current?.preloadFireworkSfx();
+      }
+      christmasRef.current?.triggerFireworks({
+        daysTogether: daysOverride,
+        onLaunchSound: (kind) => {
+          chimeRef.current?.playFireworkLaunch(kind === 'finale');
+        },
+        onBurstSound: (kind) => {
+          if (kind === 'finale') {
+            chimeRef.current?.playFireworkFinale();
+          } else if (kind === 'heartDone') {
+            chimeRef.current?.playFireworkHeartFlare();
+          } else {
+            chimeRef.current?.playFireworkPop();
+          }
+        },
+        onFinished: () => {
+          setFireworksRunning(false);
+          bgmRef.current?.setVolumeMultiplier(1);
+          if (restoreCoupleModalAfterFireworksRef.current) {
+            restoreCoupleModalAfterFireworksRef.current = false;
+            setHideCoupleModalForFireworks(false);
+          }
+        },
+      });
+    },
+    [fireworksRunning, roomSlug, wishes]
+  );
+
+  const handleTriggerFireworks = useCallback(() => {
+    launchFireworksShow(coupleDaysTogether, true);
+  }, [coupleDaysTogether, launchFireworksShow]);
+
+  const handleTestFireworksLaunch = useCallback(
+    (days: number | null) => {
+      launchFireworksShow(days, false);
+    },
+    [launchFireworksShow]
+  );
+
+  const handlePreviewFireworksFromCoupleModal = useCallback(
+    (days: number | null) => {
+      if (fireworksRunning) return;
+      restoreCoupleModalAfterFireworksRef.current = true;
+      setHideCoupleModalForFireworks(true);
+      launchFireworksShow(days, false);
+    },
+    [fireworksRunning, launchFireworksShow]
+  );
 
   const handleStopFireworks = useCallback(() => {
     christmasRef.current?.stopFireworks();
     chimeRef.current?.stopFireworkSfx();
     bgmRef.current?.setVolumeMultiplier(1);
     setFireworksRunning(false);
+    if (restoreCoupleModalAfterFireworksRef.current) {
+      restoreCoupleModalAfterFireworksRef.current = false;
+      setHideCoupleModalForFireworks(false);
+    }
   }, []);
 
   const coupleAnniversaryText = useMemo(() => {
@@ -803,6 +844,7 @@ export default function NoelExperience({
                   data-tour="couple-create"
                   onClick={() => {
                     setMobileMenuOpen(false);
+                    setHideCoupleModalForFireworks(false);
                     setShowCoupleCreator(true);
                   }}
                 >
@@ -869,6 +911,19 @@ export default function NoelExperience({
               onClick={handleReturnPhotosToTree}
             >
               <span>🎄</span> {HUD_LABELS.returnPhotosToTree}
+            </button>
+
+            <button
+              className="btn glass"
+              type="button"
+              disabled={fireworksRunning}
+              title={HUD_LABELS.testFireworksTooltip}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setShowFireworksTest(true);
+              }}
+            >
+              <span>🎆</span> {HUD_LABELS.testFireworks}
             </button>
 
             <button
@@ -980,7 +1035,14 @@ export default function NoelExperience({
       {showCoupleCreator && (
         <CoupleCreatorModal
           supabaseConfigured={supabaseConfigured}
-          onClose={() => setShowCoupleCreator(false)}
+          hidden={hideCoupleModalForFireworks}
+          fireworksRunning={fireworksRunning}
+          onPreviewFireworks={handlePreviewFireworksFromCoupleModal}
+          onClose={() => {
+            restoreCoupleModalAfterFireworksRef.current = false;
+            setHideCoupleModalForFireworks(false);
+            setShowCoupleCreator(false);
+          }}
         />
       )}
 
@@ -988,6 +1050,14 @@ export default function NoelExperience({
         <TreePhotoUploadModal
           onClose={() => setShowPhotoUploader(false)}
           onApplyPhotos={handleApplyTreePhotos}
+        />
+      )}
+
+      {showFireworksTest && (
+        <FireworksTestModal
+          defaultDays={coupleDaysTogether}
+          onClose={() => setShowFireworksTest(false)}
+          onLaunch={handleTestFireworksLaunch}
         />
       )}
 

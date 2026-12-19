@@ -116,6 +116,10 @@ export const HUD_LABELS = {
   /** Nút mở lại hướng dẫn từng bước trong menu Tiện ích */
   openGuide: 'Hướng dẫn',
   openGuideTooltip: 'Xem lại hướng dẫn sử dụng từng bước',
+  /** Nút mở modal test thử màn bắn pháo hoa 10 màu & trái tim */
+  testFireworks: 'Thử bắn pháo hoa',
+  testFireworksTooltip:
+    'Nhập số ngày yêu nhau để xem trước màn pháo hoa 10 màu & trái tim 3D',
 } as const;
 
 /* ============================================================================
@@ -176,6 +180,15 @@ export const MODAL_LABELS = {
     openSpaceCta: '🎄 Mở không gian 3D ngay →',
     busyWithPhotosOverlay: 'Đang tải ảnh kỷ niệm & tạo mã QR...',
     busyDefaultOverlay: 'Đang tạo không gian Noel & mã QR...',
+    previewFireworksBtn: 'Bắn thử',
+    previewFireworksWithDaysTooltip: (days: number) =>
+      `Tạm ẩn modal để xem trước pháo hoa 10 màu & trái tim ${days} ngày (tự mở lại khi xong/dừng)`,
+    previewFireworksNoDateTooltip:
+      'Tạm ẩn modal để xem trước pháo hoa 10 màu & trái tim chữ NOEL (chọn ngày để bắn theo số ngày)',
+    anniversaryFireworksHintWithDays: (days: number) =>
+      `🎆 Pháo hoa trái tim sẽ bắn số ${days} (nếu bỏ trống ngày sẽ bắn chữ NOEL).`,
+    anniversaryFireworksHintEmpty:
+      '🎆 Nếu không nhập ngày, pháo hoa trái tim sẽ mặc định bắn chữ NOEL.',
   },
 
   /** Modal đọc bức thư / điều ước */
@@ -228,6 +241,19 @@ export const MODAL_LABELS = {
     closeAria: 'Đóng lịch',
     clearBtn: '✕ Bỏ hẹn giờ',
     confirmBtn: '✓ Xác nhận',
+  },
+
+  /** Modal thử bắn pháo hoa 10 màu & trái tim với số ngày tuỳ chọn */
+  fireworksTest: {
+    title: '🎆 Thử bắn pháo hoa đêm Noel',
+    subtitle:
+      'Nhập số ngày yêu nhau (hoặc chọn ngày kỷ niệm) để xem trước màn pháo hoa 10 màu & vẽ trái tim 3D trên bầu trời.',
+    daysLabel: '❤️ Số ngày yêu nhau hiển thị trong trái tim',
+    daysPlaceholder: 'VD: 365 (để trống để bắn chữ NOEL)',
+    calendarHintLabel: 'Hoặc chọn ngày bắt đầu yêu để tự tính số ngày',
+    calendarPlaceholder: 'Chọn ngày kỷ niệm từ lịch...',
+    submitBtn: '🎆 Bắn pháo hoa ngay',
+    note: 'Màn bắn thử sẽ phát 10 quả pháo hoa 10 màu rồi vẽ trái tim bao quanh con số bạn nhập. Bạn có thể bấm nút "⏹ Dừng pháo hoa" bất cứ lúc nào.',
   },
 
   /** Modal quản trị trên màn hình /ad/giang */
@@ -419,11 +445,134 @@ export const ONBOARDING_TOUR_LABELS = {
     {
       title: '🖼️ Dàn hết 10 ảnh & Chia sẻ QR',
       description:
-        'Bấm "Show hết ảnh" để dàn đều cả 10 tấm ảnh kỷ niệm ra màn hình, "Treo lại cây thông" để thu về, hoặc bấm "❓ Hướng dẫn" để xem lại bất cứ lúc nào.',
+        'Bấm "Show hết ảnh" để dàn đều cả 10 tấm ảnh kỷ niệm ra màn hình, "Treo lại cây thông" để thu về, hoặc bấm nút "❓ Hướng dẫn" ở góc trên để xem lại bất cứ lúc nào.',
       targetSelector: '[data-tour="show-all-photos"]',
       requiresMenuOpen: true,
       side: 'left' as const,
       align: 'center' as const,
+    },
+  ],
+  /** Hướng dẫn chi tiết trong Modal Thả điều ước công khai */
+  wishFormSteps: [
+    {
+      title: '✍️ Tên của bạn & người nhận',
+      description:
+        'Nhập tên của bạn (bắt buộc) và tên người muốn gửi lời chúc (tuỳ chọn). Tên sẽ hiển thị trên lời mở đầu và chữ ký của bức thư cổ điển.',
+      targetSelector: '[data-tour="wish-names"]',
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '📜 Nội dung điều ước công khai',
+      description:
+        'Viết lời chúc Giáng Sinh (tối đa 500 ký tự, ô nhập tự giãn dòng theo độ dài). Lưu ý: điều ước ở sảnh chung sẽ hiển thị công khai cho mọi người cùng mở đọc.',
+      targetSelector: '[data-tour="wish-message"]',
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '⭐ Chọn màu ngôi sao phát sáng',
+      description:
+        'Chọn màu ánh sáng cho ngôi sao điều ước sẽ bay lượn quanh cây thông 3D và màu hào quang khi ai đó chạm vào để đọc.',
+      targetSelector: '[data-tour="wish-color"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '✨ Thả điều ước lên bầu trời',
+      description:
+        'Kiểm tra xong bấm "Thả lên bầu trời" — ngôi sao của bạn sẽ bay vút lên quanh cây thông ngay lập tức (giới hạn 5 lượt/giờ để chống spam).',
+      targetSelector: '[data-tour="wish-submit"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'end' as const,
+    },
+  ],
+  /** Hướng dẫn chi tiết trong Modal Tạo link cặp đôi riêng tư */
+  coupleFormSteps: [
+    {
+      title: '💑 Nhập tên bạn & người thương',
+      description:
+        'Điền tên của bạn và tên người ấy (bắt buộc). Hai tên này sẽ hiện trên lời chào bức thư, huy hiệu đếm ngày yêu nhau và tiêu đề không gian riêng.',
+      targetSelector: '[data-tour="couple-names"]',
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '❤️ Tiêu đề & Ngày bắt đầu yêu nhau',
+      description:
+        'Đặt tiêu đề phòng riêng và bấm mở lịch chọn ngày bắt đầu yêu nhau (chọn nhanh tháng/năm). Nếu không chọn ngày, màn pháo hoa trái tim sẽ mặc định bắn chữ NOEL. Bấm nút "🎆 Bắn thử" ngay bên cạnh để tạm ẩn form và xem trước pháo hoa 10 màu — xong hoặc dừng sẽ tự mở lại form!',
+      targetSelector: '[data-tour="couple-anniversary"]',
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '✒️ Bức thư gửi người ấy',
+      description:
+        'Viết bức thư Giáng Sinh ngọt ngào nhất (tối đa 2.000 ký tự). Khi người thương mở link, cây bút lông ngỗng châu Âu sẽ tự viết tay từng dòng lên tờ giấy cổ điển.',
+      targetSelector: '[data-tour="couple-message"]',
+      requiresMenuOpen: false,
+      side: 'bottom' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '⭐ Màu ngôi sao điều ước',
+      description:
+        'Chọn sắc màu chủ đạo cho ngôi sao bay quanh cây thông riêng và màu ánh sáng khi người ấy mở bức thư.',
+      targetSelector: '[data-tour="couple-color"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🖼️ Tải 10 ảnh kỷ niệm & viết ý nghĩa riêng',
+      description:
+        'Chọn tối đa 10 tấm ảnh đẹp nhất (tự nén mượt & hiện trọn ảnh không cắt). Sau khi thêm ảnh, bạn có thể viết dòng kỷ niệm riêng (tối đa 220 ký tự) cho từng tấm để chạy chữ sau khi đọc xong thư!',
+      targetSelector: '[data-tour="couple-photos"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🎵 Tải nhạc nền riêng (.mp3 / .m4a)',
+      description:
+        'Tải lên bài hát kỷ niệm của 2 bạn (tối đa 8MB). Bài hát sẽ tự phát và lặp lại liên tục trong phòng đôi (nếu bỏ trống sẽ dùng nhạc Giáng Sinh mặc định).',
+      targetSelector: '[data-tour="couple-audio"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🎙️ Ghi âm lời chúc giọng nói (60s)',
+      description:
+        'Bấm ghi âm trực tiếp lời chúc bằng giọng thật của bạn (tối đa 60 giây) hoặc chọn file có sẵn. Khi người thương bấm nghe, nhạc nền sẽ tự nhỏ xuống trên cả điện thoại và PC.',
+      targetSelector: '[data-tour="couple-voice"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '🔐 Tuỳ chọn Mật mã & Hẹn giờ mở quà',
+      description:
+        'Chỉ bấm mở mục này nếu bạn muốn đặt mật mã kỷ niệm (4–12 ký tự) hoặc hẹn giờ đếm ngược (+2 tiếng mặc định). Nếu không chọn (hoặc đóng lại), người nhận mở link sẽ xem được ngay!',
+      targetSelector: '[data-tour="couple-advanced"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'center' as const,
+    },
+    {
+      title: '👁️ Xem trước & Tạo link bí mật',
+      description:
+        'Bấm "👁️ Xem trước" để kiểm tra thử bức thư + album ảnh trước khi gửi, sau đó bấm "✨ Tạo link bí mật" để nhận đường link riêng tư khó dò và mã QR gửi người thương nhé!',
+      targetSelector: '[data-tour="couple-actions"]',
+      requiresMenuOpen: false,
+      side: 'top' as const,
+      align: 'end' as const,
     },
   ],
 } as const;

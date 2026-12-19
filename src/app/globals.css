@@ -280,6 +280,13 @@ body {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   animation: modalFadeIn 0.2s ease;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.modal-backdrop.is-hidden-for-preview {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .lock-backdrop {
@@ -373,6 +380,41 @@ body {
   padding: 12px 20px 16px;
   border-top: 1px solid rgba(255, 224, 140, 0.14);
   background: rgba(6, 14, 30, 0.45);
+}
+
+.modal-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 140, 0.36);
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffe8a3;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.modal-guide-btn:hover:not(:disabled) {
+  background: rgba(255, 209, 102, 0.24);
+  border-color: rgba(255, 209, 102, 0.75);
+  color: #ffffff;
+}
+
+.modal-guide-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .modal-close {
@@ -2228,6 +2270,46 @@ body.is-cursor-busy * {
   color: #fff;
 }
 
+.noel-fw-preview-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 194, 212, 0.45);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 77, 125, 0.28),
+    rgba(255, 209, 102, 0.22)
+  );
+  color: #fff2f6;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease,
+    background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.noel-fw-preview-btn:hover:not(:disabled) {
+  border-color: #ffd166;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 77, 125, 0.46),
+    rgba(255, 209, 102, 0.36)
+  );
+  box-shadow: 0 0 14px rgba(255, 107, 157, 0.35);
+  transform: translateY(-1px);
+}
+
+.noel-fw-preview-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .noel-calendar-modal-backdrop {
   z-index: 90;
 }
@@ -3471,6 +3553,14 @@ body.is-cursor-busy * {
   font-weight: 700;
 }
 
+.field-inline-hint {
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: rgba(214, 228, 255, 0.78);
+  margin-top: 2px;
+}
+
 .photo-caption-editor-list {
   margin-top: 8px;
   display: flex;
@@ -3851,6 +3941,37 @@ body.is-cursor-busy * {
 }
 .driver-popover.noel-driver-popover .driver-popover-arrow-side-bottom {
   border-bottom-color: rgba(9, 19, 40, 0.94);
+}
+
+.fw-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.fw-preset-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 194, 212, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffe2ec;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.fw-preset-chip:hover {
+  background: rgba(255, 77, 125, 0.24);
+  border-color: rgba(255, 194, 212, 0.7);
+  transform: translateY(-1px);
+}
+
+.fw-preset-chip.active {
+  background: linear-gradient(135deg, rgba(255, 77, 125, 0.48), rgba(255, 209, 102, 0.34));
+  border-color: #ffd166;
+  color: #ffffff;
 }
 
 /* Golden focus glow on the currently highlighted target element */
