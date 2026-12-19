@@ -183,7 +183,9 @@ body {
   color: #b7ffca;
 }
 
-.btn.hud-mobile-toggle {
+.btn.hud-mobile-toggle,
+.btn.hud-guide-btn {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -220,7 +222,8 @@ body {
     justify-content: flex-end;
   }
 
-  .btn.hud-mobile-toggle {
+  .btn.hud-mobile-toggle,
+  .btn.hud-guide-btn {
     padding: 8px 13px;
     font-size: 0.8rem;
   }

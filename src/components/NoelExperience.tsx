@@ -736,6 +736,21 @@ export default function NoelExperience({
       <CursorSnowEffect />
 
       <header className="hud-top">
+        {!fireworksRunning && (
+          <button
+            type="button"
+            className="btn glass hud-guide-btn"
+            title={HUD_LABELS.openGuideTooltip}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowTour(true);
+            }}
+          >
+            <span>❓</span>
+            <span>{HUD_LABELS.openGuide}</span>
+          </button>
+        )}
+
         <div className="hud-menu-wrap" ref={hudMenuRef}>
           <button
             type="button"
@@ -881,18 +896,6 @@ export default function NoelExperience({
                 <span>⏭️</span> {trackIndex + 1}/{trackCount}
               </button>
             )}
-
-            <button
-              className="btn glass"
-              type="button"
-              title={HUD_LABELS.openGuideTooltip}
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setShowTour(true);
-              }}
-            >
-              <span>❓</span> {HUD_LABELS.openGuide}
-            </button>
           </div>
         </div>
       </header>
