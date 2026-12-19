@@ -3479,6 +3479,10 @@ body.is-cursor-busy * {
 }
 
 @media (max-width: 600px) {
+  .couple-anniversary-floating {
+    top: calc(92px + env(safe-area-inset-top, 0px));
+  }
+
   .couple-open-letter-cta {
     padding: 11px 18px;
     font-size: 0.84rem;

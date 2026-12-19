@@ -88,6 +88,14 @@ export const HUD_LABELS = {
   addPhotos: 'Thêm ảnh',
   /** Tooltip khi rê chuột vào nút Thêm ảnh */
   addPhotosTooltip: 'Tải ảnh của bạn lên khung ảnh trên cây thông',
+  /** Nút dàn đều toàn bộ 10 khung ảnh ra trước màn hình */
+  showAllPhotos: 'Show hết ảnh',
+  /** Tooltip nút dàn hết ảnh */
+  showAllPhotosTooltip: 'Dàn đều tất cả khung ảnh kỷ niệm ra trước màn hình',
+  /** Nút đưa toàn bộ khung ảnh quay lại treo lên cây thông */
+  returnPhotosToTree: 'Treo lại cây thông',
+  /** Tooltip nút đưa ảnh về lại cây thông */
+  returnPhotosToTreeTooltip: 'Đưa toàn bộ khung ảnh quay về treo trên cây thông Noel',
   /** Nút mở modal quản trị trên màn /ad/giang */
   adminManage: 'Quản lý điều ước',
   /** Nhãn nút âm thanh khi đang bật */

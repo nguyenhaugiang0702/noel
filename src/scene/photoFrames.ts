@@ -714,15 +714,34 @@ export function createPhotoFrameManager(
     }
 
     const total = frames.length;
-    const cols = total <= 4 ? total : Math.ceil(total / 2);
-    const rows = Math.ceil(total / cols);
+    const isPortrait = camera.aspect < 0.85;
+    const isCompactSquare = !isPortrait && camera.aspect < 1.2;
+    const cols = isPortrait
+      ? total <= 2
+        ? total
+        : total <= 6
+          ? 2
+          : 3
+      : isCompactSquare
+        ? total <= 4
+          ? 2
+          : total <= 9
+            ? 3
+            : 4
+        : total <= 4
+          ? total
+          : Math.ceil(total / 2);
+    const rows = Math.ceil(total / Math.max(1, cols));
 
     const galleryDist = PHOTO_FRAME_CONFIG.galleryDistance;
     const visibleHeight =
       2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * galleryDist;
     const visibleWidth = visibleHeight * camera.aspect;
-    const spacingX = Math.min(2.1, (visibleWidth * 0.78) / Math.max(1, cols));
-    const spacingY = Math.min(2.35, (visibleHeight * 0.72) / Math.max(1, rows));
+    const widthFill = isPortrait ? 0.88 : isCompactSquare ? 0.84 : 0.82;
+    const heightFill = isPortrait ? 0.66 : isCompactSquare ? 0.7 : 0.72;
+    const spacingX = Math.min(2.1, (visibleWidth * widthFill) / Math.max(1, cols));
+    const spacingY = Math.min(2.35, (visibleHeight * heightFill) / Math.max(1, rows));
+    const galleryVerticalBias = isPortrait ? -visibleHeight * 0.025 : 0;
 
     const lerpAlpha = 1 - Math.exp(-7.5 * dt);
 
@@ -761,9 +780,10 @@ export function createPhotoFrameManager(
         const itemsInThisRow = row === rows - 1 ? total - row * cols : cols;
 
         const offsetX = (col - (itemsInThisRow - 1) / 2) * spacingX;
-        const offsetY = ((rows - 1) / 2 - row) * spacingY;
+        const offsetY = ((rows - 1) / 2 - row) * spacingY + galleryVerticalBias;
+        const arcFactor = isPortrait ? 0.07 : 0.14;
         const arcZ =
-          -Math.abs(offsetX) * 0.14 + Math.sin(elapsed * 1.5 + i * 0.7) * 0.06;
+          -Math.abs(offsetX) * arcFactor + Math.sin(elapsed * 1.5 + i * 0.7) * 0.05;
 
         targetPos
           .copy(camera.position)
@@ -776,10 +796,10 @@ export function createPhotoFrameManager(
         desiredScale = Math.min(
           1.55,
           Math.max(
-            0.75,
+            0.35,
             Math.min(
-              (spacingX * 0.86) / frame.frameW,
-              (spacingY * 0.84) / frame.frameH
+              (spacingX * 0.88) / frame.frameW,
+              (spacingY * 0.86) / frame.frameH
             )
           )
         );
@@ -805,13 +825,14 @@ export function createPhotoFrameManager(
       frame.group.scale.setScalar(frame.currentScale);
 
       const isHighlighted =
-        i === zoomedIndex || (zoomedIndex === -1 && i === nearestIndex);
+        i === zoomedIndex ||
+        (baseMode !== 'GALLERY' && zoomedIndex === -1 && i === nearestIndex);
       const targetEmissive =
-        i === zoomedIndex
+        i === zoomedIndex || baseMode === 'GALLERY'
           ? 0.22
           : isHighlighted
-          ? 0.42 + Math.sin(elapsed * 4) * 0.14
-          : 0.16;
+            ? 0.42 + Math.sin(elapsed * 4) * 0.14
+            : 0.16;
       frame.outerMat.emissiveIntensity = THREE.MathUtils.lerp(
         frame.outerMat.emissiveIntensity,
         targetEmissive,
@@ -819,7 +840,9 @@ export function createPhotoFrameManager(
       );
       frame.outerMat.emissive.setHex(isHighlighted ? 0xffb703 : 0x3b2606);
       frame.photoMat.color.lerp(
-        i === zoomedIndex ? photoTintOriginal : photoTintTree,
+        i === zoomedIndex || baseMode === 'GALLERY'
+          ? photoTintOriginal
+          : photoTintTree,
         lerpAlpha
       );
     });

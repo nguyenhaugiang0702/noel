@@ -8,6 +8,7 @@ import {
   createChristmasScene,
 } from '../scene/christmasScene';
 import {
+  type BaseMode,
   type PhotoFrameManager,
   createPhotoFrameManager,
 } from '../scene/photoFrames';
@@ -91,6 +92,8 @@ export default function NoelExperience({
   const [soundOn, setSoundOn] = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
   const [trackCount, setTrackCount] = useState(0);
+  const [photoLayoutMode, setPhotoLayoutMode] = useState<BaseMode>('NORMAL');
+  const photoLayoutModeRef = useRef<BaseMode>('NORMAL');
   const [showSoundOverlay, setShowSoundOverlay] = useState(true);
   const [overlayClosing, setOverlayClosing] = useState(false);
 
@@ -377,7 +380,7 @@ export default function NoelExperience({
       }
 
       christmas.updateEnvironment(elapsed, dt);
-      photoManager.update(dt, elapsed, 'NORMAL');
+      photoManager.update(dt, elapsed, photoLayoutModeRef.current);
       wishManager.update(dt, elapsed);
 
       christmas.controls.update();
@@ -415,6 +418,20 @@ export default function NoelExperience({
   async function handleApplyTreePhotos(files: File[]): Promise<void> {
     if (!files.length || !photoMgrRef.current) return;
     await photoMgrRef.current.loadUserPhotos(files);
+  }
+
+  function handleShowAllPhotos(): void {
+    photoMgrRef.current?.closeZoomedPhoto();
+    photoLayoutModeRef.current = 'GALLERY';
+    setPhotoLayoutMode('GALLERY');
+    chimeRef.current?.playPinchOpen();
+  }
+
+  function handleReturnPhotosToTree(): void {
+    photoMgrRef.current?.closeZoomedPhoto();
+    photoLayoutModeRef.current = 'NORMAL';
+    setPhotoLayoutMode('NORMAL');
+    chimeRef.current?.playPinchClose();
   }
 
   function handleEnterExperience(): void {
@@ -630,6 +647,30 @@ export default function NoelExperience({
           )}
 
           <button
+            className={`btn glass ${
+              photoLayoutMode === 'GALLERY' ? 'active-toggle' : ''
+            }`}
+            type="button"
+            aria-pressed={photoLayoutMode === 'GALLERY'}
+            title={HUD_LABELS.showAllPhotosTooltip}
+            onClick={handleShowAllPhotos}
+          >
+            <span>🖼️</span> {HUD_LABELS.showAllPhotos}
+          </button>
+
+          <button
+            className={`btn glass ${
+              photoLayoutMode === 'NORMAL' ? 'active-toggle' : ''
+            }`}
+            type="button"
+            aria-pressed={photoLayoutMode === 'NORMAL'}
+            title={HUD_LABELS.returnPhotosToTreeTooltip}
+            onClick={handleReturnPhotosToTree}
+          >
+            <span>🎄</span> {HUD_LABELS.returnPhotosToTree}
+          </button>
+
+          <button
             className={`btn glass ${soundOn ? 'active-toggle' : ''}`}
             type="button"
             aria-pressed={soundOn}
@@ -666,7 +707,7 @@ export default function NoelExperience({
         !readingWishId &&
         !showRoomShare && (
           <>
-            {coupleAnniversaryText && (
+            {coupleAnniversaryText && photoLayoutMode !== 'GALLERY' && (
               <div className="couple-anniversary-floating glass">
                 {coupleAnniversaryText}
               </div>
