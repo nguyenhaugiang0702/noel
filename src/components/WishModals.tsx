@@ -508,7 +508,7 @@ function PhotoUploadGrid({
 interface WishComposerModalProps {
   supabaseConfigured: boolean;
   onClose: () => void;
-  onWishCreated: (wish: WishItem, isLocalPreview?: boolean) => void;
+  onWishCreated: (wish: WishItem) => void;
 }
 
 export function WishComposerModal({
@@ -563,31 +563,7 @@ export function WishComposerModal({
       const data = (await res.json()) as {
         wish?: WishItem;
         error?: string;
-        configured?: boolean;
-        wrongKeyType?: boolean;
       };
-
-      // Only fall back to local preview when no Supabase key is set at all (not when wrong key type!)
-      if (
-        res.status === 503 &&
-        data.configured === false &&
-        !data.wrongKeyType
-      ) {
-        onWishCreated(
-          {
-            id: `local-${Date.now()}`,
-            authorName: cleanAuthor,
-            recipientName: cleanRecipient || null,
-            message: cleanMsg,
-            starColor,
-            isPublic: true,
-            createdAt: new Date().toISOString(),
-          },
-          true
-        );
-        onClose();
-        return;
-      }
 
       if (!res.ok || !data.wish) {
         setError(data.error || 'Chưa thể thả điều ước lúc này. Thử lại nhé!');
@@ -595,7 +571,7 @@ export function WishComposerModal({
         return;
       }
 
-      onWishCreated(data.wish, false);
+      onWishCreated(data.wish);
       onClose();
     } catch {
       setError(COMMON_LABELS.networkErrorRetry);
@@ -634,8 +610,8 @@ export function WishComposerModal({
           <div className="modal-body">
             {!supabaseConfigured && (
               <div className="modal-notice">
-                ℹ️ Chưa điền khóa Supabase trong <code>.env.local</code> — điều ước
-                sẽ hiển thị thử trực tiếp trong cảnh 3D (chưa lưu DB).
+                ⚠️ Chưa điền khóa Supabase trong <code>.env.local</code> nên
+                chưa thể lưu điều ước lên cơ sở dữ liệu.
               </div>
             )}
 
@@ -1553,9 +1529,8 @@ export function WishReaderModal({
   if (!wish) return null;
 
   const colorSpec = STAR_COLOR_SPECS[wish.starColor] ?? STAR_COLOR_SPECS.gold;
-  const isSampleWish = wish.id.startsWith('sample-') || wish.id.startsWith('local-');
   const isDeletingThis = deletingId === wish.id;
-  const showDeleteBtn = Boolean(canDelete && onDeleteWish && !isSampleWish);
+  const showDeleteBtn = Boolean(canDelete && onDeleteWish);
   const showFooter = wishes.length > 1 || showDeleteBtn || Boolean(onOpenReply);
 
   useBusyCursor(isDeletingThis);

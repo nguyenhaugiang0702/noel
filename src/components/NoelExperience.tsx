@@ -30,7 +30,6 @@ import {
 import {
   type CoupleRoomSummary,
   type RoomApiResponse,
-  SAMPLE_PUBLIC_WISHES,
   type WishItem,
 } from '../lib/wishTypes';
 import {
@@ -174,16 +173,13 @@ export default function NoelExperience({
       const isConfigured = data.configured !== false;
       setSupabaseConfigured(isConfigured);
 
-      const loaded =
-        Array.isArray(data.wishes) && data.wishes.length > 0
-          ? data.wishes
-          : SAMPLE_PUBLIC_WISHES;
+      const loaded = Array.isArray(data.wishes) ? data.wishes : [];
 
       setWishes(loaded);
       wishMgrRef.current?.setWishes(loaded, 'public');
     } catch {
-      setWishes(SAMPLE_PUBLIC_WISHES);
-      wishMgrRef.current?.setWishes(SAMPLE_PUBLIC_WISHES, 'public');
+      setWishes([]);
+      wishMgrRef.current?.setWishes([], 'public');
     }
   }, []);
 
@@ -449,13 +445,10 @@ export default function NoelExperience({
     }
   }
 
-  function handleWishCreated(wish: WishItem, isLocalPreview?: boolean): void {
-    setWishes((prev) => {
-      const cleaned = isLocalPreview
-        ? prev
-        : prev.filter((w) => !w.id.startsWith('sample-'));
-      return [wish, ...cleaned].slice(0, WISH_TEXT_LIMITS.maxPublicWishesInScene);
-    });
+  function handleWishCreated(wish: WishItem): void {
+    setWishes((prev) =>
+      [wish, ...prev].slice(0, WISH_TEXT_LIMITS.maxPublicWishesInScene)
+    );
     wishMgrRef.current?.launchWish(wish);
     chimeRef.current?.playWishLaunch();
   }
@@ -482,15 +475,9 @@ export default function NoelExperience({
     deletedScope?: AdminDeleteScope
   ): void {
     if (deletedScope === 'public' || deletedScope === 'all') {
-      const remaining = wishes.filter((w) => w.id.startsWith('sample-'));
-      wishMgrRef.current?.setWishes(
-        remaining,
-        isCoupleRoom ? 'couple' : 'public'
-      );
-      setWishes(remaining);
-      if (readingWishId && !remaining.some((w) => w.id === readingWishId)) {
-        setReadingWishId(null);
-      }
+      wishMgrRef.current?.setWishes([], isCoupleRoom ? 'couple' : 'public');
+      setWishes([]);
+      setReadingWishId(null);
       return;
     }
 
