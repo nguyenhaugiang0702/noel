@@ -7,11 +7,13 @@ export type SnowfallStyleId =
   | 'flurry'
   | 'starlight'
   | 'bokeh';
+  | 'starlight';
 
 export interface SnowfallStyleSpec {
   id: SnowfallStyleId;
   label: string;
   textureKind: 'soft' | 'crystal' | 'diamond' | 'bokeh';
+  textureKind: 'soft' | 'crystal' | 'diamond';
   /** Base point size in world units */
   size: number;
   /** Base material opacity (0..1) */
@@ -312,12 +314,12 @@ export function createSnowfallSystem(
   snowCount = 1400
 ): SnowfallSystemHandle {
   const textures: Record<SnowfallStyleSpec['textureKind'], THREE.CanvasTexture> =
-    {
-      soft: createSoftPuffTexture(64),
-      crystal: createCrystalSnowflakeTexture(128),
-      diamond: createDiamondStarTexture(128),
-      bokeh: createBokehFlakeTexture(128),
-    };
+  {
+    soft: createSoftPuffTexture(64),
+    crystal: createCrystalSnowflakeTexture(128),
+    diamond: createDiamondStarTexture(128),
+    bokeh: createBokehFlakeTexture(128),
+  };
 
   const snowGeo = new THREE.BufferGeometry();
   const snowPositions = new Float32Array(snowCount * 3);
