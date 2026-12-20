@@ -109,8 +109,14 @@ interface BuiltSnowmanInstance {
   completedAtOnlineTime: number | null;
 }
 
-const WIND_DIR_X = 0.97;
-const WIND_DIR_Z = -0.24;
+function pickRandomWindAngle(prevAngle?: number): number {
+  if (typeof prevAngle !== 'number') {
+    return Math.random() * Math.PI * 2;
+  }
+  // Ensure every new wind gust shifts by 65°..295° so direction visibly changes each cycle
+  const delta = (Math.PI * 65) / 180 + Math.random() * ((Math.PI * 230) / 180);
+  return (prevAngle + delta) % (Math.PI * 2);
+}
 
 const SNOWMAN_PRESETS: SnowmanPreset[] = [
   {
@@ -811,17 +817,31 @@ export function createSnowmanBuilder(
   const windEndTime = windStartTime + SNOWMAN_WIND_CYCLE.windBlowDurationSec;
   const rebuildStartTime = windEndTime + SNOWMAN_WIND_CYCLE.rebuildDelaySec;
 
-  const staggerOffsets = (() => {
-    const order = SNOWMAN_PRESETS.map((p, idx) => ({ idx, x: p.x })).sort(
-      (a, b) => a.x - b.x
-    );
+  function computeStaggerOffsets(dirX: number, dirZ: number): number[] {
+    const order = SNOWMAN_PRESETS.map((p, idx) => ({
+      idx,
+      proj: p.x * dirX + p.z * dirZ,
+    })).sort((a, b) => a.proj - b.proj);
     const offsets = new Array<number>(SNOWMAN_PRESETS.length).fill(0);
     const stepValues = [0, 0.07, 0.15];
     order.forEach((entry, rank) => {
       offsets[entry.idx] = stepValues[rank] ?? rank * 0.07;
     });
     return offsets;
-  })();
+  }
+
+  let activeWindAngle = pickRandomWindAngle();
+  let activeWindDirX = Math.cos(activeWindAngle);
+  let activeWindDirZ = Math.sin(activeWindAngle);
+  let staggerOffsets = computeStaggerOffsets(activeWindDirX, activeWindDirZ);
+  let windGustActiveLastFrame = false;
+
+  function rollNextWindDirection(): void {
+    activeWindAngle = pickRandomWindAngle(activeWindAngle);
+    activeWindDirX = Math.cos(activeWindAngle);
+    activeWindDirZ = Math.sin(activeWindAngle);
+    staggerOffsets = computeStaggerOffsets(activeWindDirX, activeWindDirZ);
+  }
 
   function worldToSnowmanLocalDir(
     rotY: number,
@@ -1090,8 +1110,8 @@ export function createSnowmanBuilder(
   let activeTarget: ActiveSnowTarget | null = null;
   let windGustState: WindGustState = {
     strength: 0,
-    dirX: WIND_DIR_X,
-    dirZ: WIND_DIR_Z,
+    dirX: activeWindDirX,
+    dirZ: activeWindDirZ,
   };
   let statusSnapshot: SnowmanProgressStatus = {
     builtCount: 0,
@@ -1470,8 +1490,8 @@ export function createSnowmanBuilder(
     );
     const { lx: localWindX, lz: localWindZ } = worldToSnowmanLocalDir(
       sm.preset.rotY,
-      WIND_DIR_X,
-      WIND_DIR_Z
+      activeWindDirX,
+      activeWindDirZ
     );
 
     sm.frostRing.visible = false;
@@ -1623,10 +1643,11 @@ export function createSnowmanBuilder(
         resetSnowman(snowmen[i]);
       }
       onlineElapsed = firstBuildStart;
+      windGustActiveLastFrame = false;
       windGustState = {
         strength: 0,
-        dirX: WIND_DIR_X,
-        dirZ: WIND_DIR_Z,
+        dirX: activeWindDirX,
+        dirZ: activeWindDirZ,
       };
     }
 
@@ -1637,10 +1658,11 @@ export function createSnowmanBuilder(
     let nextActiveTarget: ActiveSnowTarget | null = null;
 
     if (onlineElapsed < windStartTime) {
+      windGustActiveLastFrame = false;
       windGustState = {
         strength: 0,
-        dirX: WIND_DIR_X,
-        dirZ: WIND_DIR_Z,
+        dirX: activeWindDirX,
+        dirZ: activeWindDirZ,
       };
 
       for (let i = 0; i < snowmen.length; i++) {
@@ -1661,14 +1683,18 @@ export function createSnowmanBuilder(
         }
       }
     } else if (onlineElapsed < windEndTime) {
+      if (!windGustActiveLastFrame) {
+        windGustActiveLastFrame = true;
+        rollNextWindDirection();
+      }
       const gustT = clamp01(
         (onlineElapsed - windStartTime) /
           SNOWMAN_WIND_CYCLE.windBlowDurationSec
       );
       windGustState = {
         strength: Math.sin(gustT * Math.PI),
-        dirX: WIND_DIR_X,
-        dirZ: WIND_DIR_Z,
+        dirX: activeWindDirX,
+        dirZ: activeWindDirZ,
       };
       activeLabel = 'Gió đang thổi bay người tuyết...';
 
@@ -1682,10 +1708,11 @@ export function createSnowmanBuilder(
         );
       }
     } else {
+      windGustActiveLastFrame = false;
       windGustState = {
         strength: 0,
-        dirX: WIND_DIR_X,
-        dirZ: WIND_DIR_Z,
+        dirX: activeWindDirX,
+        dirZ: activeWindDirZ,
       };
       for (let i = 0; i < snowmen.length; i++) {
         updatePuffParticles(snowmen[i], safeDt);

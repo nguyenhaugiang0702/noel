@@ -482,8 +482,18 @@ export function createChristmasScene(
     return hits.length > 0 ? hits[0].point.y : getGroundHeight(x, z);
   }
 
+  // Grounded base group keeps stand & gift boxes firmly planted on the snow
+  const treeBaseGroup = new THREE.Group();
+  scene.add(treeBaseGroup);
+
+  // Wind-lean pivot right at trunk emergence so the tree & hanging photos bend naturally
+  const treeWindPivot = new THREE.Group();
+  treeWindPivot.position.set(0, 0.35, 0);
+  scene.add(treeWindPivot);
+
   const treeGroup = new THREE.Group();
-  scene.add(treeGroup);
+  treeGroup.position.set(0, -0.35, 0);
+  treeWindPivot.add(treeGroup);
 
   const standBase = new THREE.Mesh(
     new THREE.CylinderGeometry(1.15, 1.35, 0.45, 24),
@@ -496,7 +506,7 @@ export function createChristmasScene(
   standBase.position.y = 0.22;
   standBase.castShadow = true;
   standBase.receiveShadow = true;
-  treeGroup.add(standBase);
+  treeBaseGroup.add(standBase);
 
   const standTrim = new THREE.Mesh(
     new THREE.TorusGeometry(1.16, 0.06, 10, 32),
@@ -508,7 +518,7 @@ export function createChristmasScene(
   );
   standTrim.rotation.x = Math.PI / 2;
   standTrim.position.y = 0.44;
-  treeGroup.add(standTrim);
+  treeBaseGroup.add(standTrim);
 
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.32, 0.48, 1.35, 16),
@@ -645,7 +655,7 @@ export function createChristmasScene(
     const gift = createGiftBox(g.w, g.h, g.d, g.c, g.r);
     gift.position.set(g.x, 0, g.z);
     gift.rotation.y = g.rot;
-    treeGroup.add(gift);
+    treeBaseGroup.add(gift);
   });
 
   const lampLeft = createLampPost();
@@ -668,7 +678,7 @@ export function createChristmasScene(
   cane2.scale.setScalar(0.85);
   scene.add(cane2);
 
-  const miniPines = [
+  const miniPineConfigs = [
     { x: -8.5, z: -6.5, s: 1.5 },
     { x: -5.5, z: -9.5, s: 1.9 },
     { x: 0.5, z: -11.0, s: 2.1 },
@@ -677,11 +687,28 @@ export function createChristmasScene(
     { x: -10.5, z: 1.5, s: 1.3 },
     { x: 10.2, z: 2.2, s: 1.35 },
   ];
-  miniPines.forEach((mp) => {
+  const miniPineEntries = miniPineConfigs.map((mp, idx) => {
     const pine = createMiniPine(mp.s);
     pine.position.set(mp.x, 0, mp.z);
     scene.add(pine);
+    return {
+      group: pine,
+      x: mp.x,
+      z: mp.z,
+      phase: idx * 1.13 + 0.4,
+      flexibility: 0.19 + (2.2 - mp.s) * 0.05,
+      rotX: 0,
+      rotZ: 0,
+    };
   });
+
+  // Elastic damped spring state for main Christmas tree wind leaning & rebound
+  const treeWindSpring = {
+    rotX: 0,
+    rotZ: 0,
+    velX: 0,
+    velZ: 0,
+  };
 
   const snowfall = createSnowfallSystem(scene, 1400);
   const snowmanBuilder = createSnowmanBuilder(
@@ -706,6 +733,57 @@ export function createChristmasScene(
     snowmanBuilder.update(elapsed, dt);
     const snowTarget = snowmanBuilder.getActiveBuildTarget();
     const windGust = snowmanBuilder.getWindGust();
+
+    // Keep grounded stand & gifts spinning cleanly with the tree
+    treeBaseGroup.rotation.y = treeGroup.rotation.y;
+
+    // Main Christmas tree elastic lean & buffeting flutter along the random wind vector
+    const gustStrength = windGust.strength;
+    const flutter =
+      1 +
+      0.16 * Math.sin(elapsed * 7.4) +
+      0.08 * Math.sin(elapsed * 13.1 + 0.7);
+    const idleBreeze = 0.008;
+    const maxTreeLean = 0.175; // ~10 degrees peak lean during strong wind gust
+    const targetRotX =
+      windGust.dirZ * gustStrength * maxTreeLean * flutter +
+      Math.sin(elapsed * 0.85) * idleBreeze;
+    const targetRotZ =
+      -windGust.dirX * gustStrength * maxTreeLean * flutter +
+      Math.cos(elapsed * 0.72) * idleBreeze;
+
+    const springStiffness = 24;
+    const springDamping = 4.6;
+    const safeDt = Math.min(dt, 0.05);
+    treeWindSpring.velX +=
+      ((targetRotX - treeWindSpring.rotX) * springStiffness -
+        treeWindSpring.velX * springDamping) *
+      safeDt;
+    treeWindSpring.velZ +=
+      ((targetRotZ - treeWindSpring.rotZ) * springStiffness -
+        treeWindSpring.velZ * springDamping) *
+      safeDt;
+    treeWindSpring.rotX += treeWindSpring.velX * safeDt;
+    treeWindSpring.rotZ += treeWindSpring.velZ * safeDt;
+    treeWindPivot.rotation.set(treeWindSpring.rotX, 0, treeWindSpring.rotZ);
+
+    // Surrounding forest mini pines sway in ripples along the same random wind direction
+    const pineBlend = 1 - Math.exp(-5.2 * safeDt);
+    for (let i = 0; i < miniPineEntries.length; i++) {
+      const mp = miniPineEntries[i];
+      const wavePhase =
+        elapsed * 6.8 - (mp.x * windGust.dirX + mp.z * windGust.dirZ) * 0.22 + mp.phase;
+      const pineFlutter = 1 + 0.22 * Math.sin(wavePhase);
+      const pTargetX =
+        windGust.dirZ * gustStrength * mp.flexibility * pineFlutter +
+        Math.sin(elapsed * 1.1 + mp.phase) * 0.012;
+      const pTargetZ =
+        -windGust.dirX * gustStrength * mp.flexibility * pineFlutter +
+        Math.cos(elapsed * 0.95 + mp.phase) * 0.012;
+      mp.rotX += (pTargetX - mp.rotX) * pineBlend;
+      mp.rotZ += (pTargetZ - mp.rotZ) * pineBlend;
+      mp.group.rotation.set(mp.rotX, 0, mp.rotZ);
+    }
 
     snowfall.update(elapsed, dt, snowTarget, windGust);
 

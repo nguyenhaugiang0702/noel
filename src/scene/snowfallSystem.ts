@@ -23,9 +23,8 @@ export interface SnowfallStyleSpec {
   swayAmp: number;
   /** Horizontal sine sway frequency */
   swayFreq: number;
-  /** Steady diagonal breeze velocity on X / Z (world units / sec) */
-  driftX: number;
-  driftZ: number;
+  /** Steady diagonal breeze speed aligned with the latest wind direction (world units / sec) */
+  driftSpeed: number;
   /** Tangential swirl speed around the central Christmas tree */
   vortexSpeed: number;
   /** Gentle vertical bobbing amplitude (for dreamy/floating dust styles) */
@@ -75,8 +74,7 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     fallSpeedMul: 1.0,
     swayAmp: 0.2,
     swayFreq: 0.75,
-    driftX: 0,
-    driftZ: 0,
+    driftSpeed: 0,
     vortexSpeed: 0,
     bobAmp: 0,
     shimmerAmp: 0.02,
@@ -91,8 +89,7 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     fallSpeedMul: 0.68,
     swayAmp: 0.56,
     swayFreq: 1.15,
-    driftX: 0.16,
-    driftZ: 0.08,
+    driftSpeed: 0.22,
     vortexSpeed: 0,
     bobAmp: 0.12,
     shimmerAmp: 0.06,
@@ -107,8 +104,7 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     fallSpeedMul: 0.88,
     swayAmp: 0.18,
     swayFreq: 1.3,
-    driftX: 0,
-    driftZ: 0,
+    driftSpeed: 0,
     vortexSpeed: 1.65,
     bobAmp: 0.08,
     shimmerAmp: 0.05,
@@ -123,8 +119,7 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     fallSpeedMul: 1.55,
     swayAmp: 0.32,
     swayFreq: 2.1,
-    driftX: 1.9,
-    driftZ: 0.65,
+    driftSpeed: 2.05,
     vortexSpeed: 0,
     bobAmp: 0,
     shimmerAmp: 0.03,
@@ -139,8 +134,7 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     fallSpeedMul: 0.48,
     swayAmp: 0.34,
     swayFreq: 0.95,
-    driftX: -0.15,
-    driftZ: 0.1,
+    driftSpeed: 0.2,
     vortexSpeed: 0.25,
     bobAmp: 0.36,
     shimmerAmp: 0.11,
@@ -305,8 +299,8 @@ export function createSnowfallSystem(
     fallSpeedMul: currentSpec.fallSpeedMul,
     swayAmp: currentSpec.swayAmp,
     swayFreq: currentSpec.swayFreq,
-    driftX: currentSpec.driftX,
-    driftZ: currentSpec.driftZ,
+    driftX: 0,
+    driftZ: 0,
     vortexSpeed: currentSpec.vortexSpeed,
     bobAmp: currentSpec.bobAmp,
     shimmerAmp: currentSpec.shimmerAmp,
@@ -364,8 +358,8 @@ export function createSnowfallSystem(
     live.fallSpeedMul += (currentSpec.fallSpeedMul - live.fallSpeedMul) * blend;
     live.swayAmp += (currentSpec.swayAmp - live.swayAmp) * blend;
     live.swayFreq += (currentSpec.swayFreq - live.swayFreq) * blend;
-    live.driftX += (currentSpec.driftX - live.driftX) * blend;
-    live.driftZ += (currentSpec.driftZ - live.driftZ) * blend;
+    live.driftX += (windGust.dirX * currentSpec.driftSpeed - live.driftX) * blend;
+    live.driftZ += (windGust.dirZ * currentSpec.driftSpeed - live.driftZ) * blend;
     live.vortexSpeed += (currentSpec.vortexSpeed - live.vortexSpeed) * blend;
     live.bobAmp += (currentSpec.bobAmp - live.bobAmp) * blend;
     live.shimmerAmp += (currentSpec.shimmerAmp - live.shimmerAmp) * blend;
