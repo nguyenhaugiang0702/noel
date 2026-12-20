@@ -5,14 +5,11 @@ export type SnowfallStyleId =
   | 'crystal'
   | 'vortex'
   | 'flurry'
-  | 'starlight'
-  | 'bokeh';
   | 'starlight';
 
 export interface SnowfallStyleSpec {
   id: SnowfallStyleId;
   label: string;
-  textureKind: 'soft' | 'crystal' | 'diamond' | 'bokeh';
   textureKind: 'soft' | 'crystal' | 'diamond';
   /** Base point size in world units */
   size: number;
@@ -148,22 +145,6 @@ export const SNOWFALL_STYLES: readonly SnowfallStyleSpec[] = [
     bobAmp: 0.36,
     shimmerAmp: 0.11,
   },
-  {
-    id: 'bokeh',
-    label: 'Tuyết bông lớn mơ màng',
-    textureKind: 'bokeh',
-    size: 0.42,
-    opacity: 0.68,
-    colorHex: 0xfff0f7,
-    fallSpeedMul: 0.58,
-    swayAmp: 0.44,
-    swayFreq: 0.65,
-    driftX: 0.22,
-    driftZ: -0.14,
-    vortexSpeed: 0,
-    bobAmp: 0.16,
-    shimmerAmp: 0.05,
-  },
 ] as const;
 
 function createSoftPuffTexture(size = 64): THREE.CanvasTexture {
@@ -283,27 +264,6 @@ function createDiamondStarTexture(size = 128): THREE.CanvasTexture {
   return tex;
 }
 
-function createBokehFlakeTexture(size = 128): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const half = size / 2;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
-    grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.68)');
-    grad.addColorStop(0.78, 'rgba(255, 240, 250, 0.82)');
-    grad.addColorStop(0.92, 'rgba(255, 240, 250, 0.16)');
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 /**
  * Dynamic 3D winter snowfall system that smoothly morphs into a new snowfall
  * pattern (texture, size, color tint & movement physics) every time a winter
@@ -314,12 +274,11 @@ export function createSnowfallSystem(
   snowCount = 1400
 ): SnowfallSystemHandle {
   const textures: Record<SnowfallStyleSpec['textureKind'], THREE.CanvasTexture> =
-  {
-    soft: createSoftPuffTexture(64),
-    crystal: createCrystalSnowflakeTexture(128),
-    diamond: createDiamondStarTexture(128),
-    bokeh: createBokehFlakeTexture(128),
-  };
+    {
+      soft: createSoftPuffTexture(64),
+      crystal: createCrystalSnowflakeTexture(128),
+      diamond: createDiamondStarTexture(128),
+    };
 
   const snowGeo = new THREE.BufferGeometry();
   const snowPositions = new Float32Array(snowCount * 3);
