@@ -114,6 +114,12 @@ export default function NoelExperience({
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [wishes, setWishes] = useState<WishItem[]>([]);
   const [coupleRoom, setCoupleRoom] = useState<CoupleRoomSummary | null>(null);
+  const [roomPhotosReady, setRoomPhotosReady] = useState(!isCoupleRoom);
+  const [roomPhotoLoadProgress, setRoomPhotoLoadProgress] = useState<{
+    loaded: number;
+    total: number;
+  } | null>(null);
+  const photoLoadSeqRef = useRef(0);
   const [lockedMeta, setLockedMeta] = useState<LockedRoomMeta | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
 
@@ -151,7 +157,7 @@ export default function NoelExperience({
   useEffect(() => {
     if (tourAutoCheckedRef.current) return;
     if (showSoundOverlay || lockedMeta || roomError || fireworksRunning) return;
-    if (isCoupleRoom && !coupleRoom) return;
+    if (isCoupleRoom && (!coupleRoom || !roomPhotosReady)) return;
     if (
       readingWishId ||
       showWishComposer ||
@@ -182,6 +188,7 @@ export default function NoelExperience({
     fireworksRunning,
     isCoupleRoom,
     coupleRoom,
+    roomPhotosReady,
     readingWishId,
     showWishComposer,
     showCoupleCreator,
@@ -199,8 +206,33 @@ export default function NoelExperience({
       setWishes(roomWishes);
 
       wishMgrRef.current?.setWishes(roomWishes, 'couple');
+
+      const loadSeq = ++photoLoadSeqRef.current;
       if (room.photoUrls.length > 0 && photoMgrRef.current) {
-        photoMgrRef.current.loadRemotePhotos(room.photoUrls).catch(() => {});
+        setRoomPhotosReady(false);
+        setRoomPhotoLoadProgress({
+          loaded: 0,
+          total: room.photoUrls.length,
+        });
+        photoMgrRef.current
+          .loadRemotePhotos(room.photoUrls, (loaded, total) => {
+            if (photoLoadSeqRef.current === loadSeq) {
+              setRoomPhotoLoadProgress({ loaded, total });
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (photoLoadSeqRef.current !== loadSeq) return;
+            // Wait one animation frame after rebuildFrames so all textures paint onto the tree first
+            requestAnimationFrame(() => {
+              if (photoLoadSeqRef.current !== loadSeq) return;
+              setRoomPhotoLoadProgress(null);
+              setRoomPhotosReady(true);
+            });
+          });
+      } else {
+        setRoomPhotoLoadProgress(null);
+        setRoomPhotosReady(true);
       }
 
       if (room.audioUrl && bgmRef.current) {
@@ -242,7 +274,10 @@ export default function NoelExperience({
       }
 
       if (data.locked) {
+        photoLoadSeqRef.current += 1;
         setCoupleRoom(null);
+        setRoomPhotosReady(false);
+        setRoomPhotoLoadProgress(null);
         setWishes([]);
         wishMgrRef.current?.setWishes([], 'couple');
         setLockedMeta({
@@ -469,6 +504,7 @@ export default function NoelExperience({
 
     return () => {
       disposed = true;
+      photoLoadSeqRef.current += 1;
       cancelAnimationFrame(rafId);
       if (overlayTimerRef.current !== null) {
         window.clearTimeout(overlayTimerRef.current);
@@ -989,37 +1025,51 @@ export default function NoelExperience({
 
             {wishes.length > 0 && (
               <div className="couple-open-letter-dock">
-                <button
-                  type="button"
-                  data-tour="open-letter"
-                  className="couple-open-letter-cta"
-                  onClick={() => {
-                    const firstWish = wishes[0];
-                    if (!firstWish) return;
-                    wishMgrRef.current?.triggerWishOpenBurst(firstWish.id);
-                    chimeRef.current?.playWishOpen();
-                    setReadingWishId(firstWish.id);
-                  }}
-                >
-                  <span className="couple-cta-glow" aria-hidden="true" />
-                  <span>
-                    {COUPLE_EXPERIENCE_LABELS.openLetterCta(
-                      coupleRoom.senderName,
-                      coupleRoom.receiverName
-                    )}
-                  </span>
-                </button>
+                {roomPhotosReady ? (
+                  <>
+                    <button
+                      type="button"
+                      data-tour="open-letter"
+                      className="couple-open-letter-cta"
+                      onClick={() => {
+                        const firstWish = wishes[0];
+                        if (!firstWish) return;
+                        wishMgrRef.current?.triggerWishOpenBurst(firstWish.id);
+                        chimeRef.current?.playWishOpen();
+                        setReadingWishId(firstWish.id);
+                      }}
+                    >
+                      <span className="couple-cta-glow" aria-hidden="true" />
+                      <span>
+                        {COUPLE_EXPERIENCE_LABELS.openLetterCta(
+                          coupleRoom.senderName,
+                          coupleRoom.receiverName
+                        )}
+                      </span>
+                    </button>
 
-                {(hasFiredFireworks || hasReadPrimaryWish) && (
-                  <button
-                    type="button"
-                    className="couple-fireworks-dock-btn"
-                    onClick={handleTriggerFireworks}
-                  >
+                    {(hasFiredFireworks || hasReadPrimaryWish) && (
+                      <button
+                        type="button"
+                        className="couple-fireworks-dock-btn"
+                        onClick={handleTriggerFireworks}
+                      >
+                        <span>
+                          {COUPLE_EXPERIENCE_LABELS.fireworksReplayDockBtn}
+                        </span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <div className="couple-photos-loading-pill glass" role="status">
+                    <span className="btn-inline-spinner" aria-hidden="true" />
                     <span>
-                      {COUPLE_EXPERIENCE_LABELS.fireworksReplayDockBtn}
+                      Đang treo ảnh kỷ niệm lên cây thông
+                      {roomPhotoLoadProgress
+                        ? ` (${roomPhotoLoadProgress.loaded}/${roomPhotoLoadProgress.total})`
+                        : '...'}
                     </span>
-                  </button>
+                  </div>
                 )}
               </div>
             )}

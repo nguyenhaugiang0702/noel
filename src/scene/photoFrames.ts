@@ -24,7 +24,10 @@ export interface PhotoFrameManager {
   closeZoomedPhoto: () => void;
   pickFrameAtNdc: (ndcX: number, ndcY: number) => number;
   loadUserPhotos: (fileList: FileList | File[]) => Promise<number>;
-  loadRemotePhotos: (photos: RemotePhotoInput[]) => Promise<number>;
+  loadRemotePhotos: (
+    photos: RemotePhotoInput[],
+    onProgress?: (loadedCount: number, totalCount: number) => void
+  ) => Promise<number>;
   getStatus: () => PhotoFrameStatus;
 }
 
@@ -574,14 +577,31 @@ export function createPhotoFrameManager(
   }
 
   async function loadRemotePhotos(
-    photos: RemotePhotoInput[]
+    photos: RemotePhotoInput[],
+    onProgress?: (loadedCount: number, totalCount: number) => void
   ): Promise<number> {
-    if (!photos.length) return 0;
+    const cappedPhotos = photos.slice(0, PHOTO_FRAME_CONFIG.maxUploadPhotos);
+    const totalCount = cappedPhotos.length;
+    if (!totalCount) return 0;
+
+    let settledCount = 0;
+    onProgress?.(0, totalCount);
 
     const loaded = await Promise.all(
-      photos.slice(0, PHOTO_FRAME_CONFIG.maxUploadPhotos).map(
+      cappedPhotos.map(
         (photo, idx) =>
           new Promise<FrameItemInput | null>((resolve) => {
+            let done = false;
+            const finish = (res: FrameItemInput | null) => {
+              if (done) return;
+              done = true;
+              window.clearTimeout(timeoutId);
+              settledCount += 1;
+              onProgress?.(settledCount, totalCount);
+              resolve(res);
+            };
+
+            const timeoutId = window.setTimeout(() => finish(null), 15000);
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => {
@@ -603,13 +623,13 @@ export function createPhotoFrameManager(
               const tex = new THREE.CanvasTexture(canvas);
               tex.colorSpace = THREE.SRGBColorSpace;
               tex.anisotropy = 4;
-              resolve({
+              finish({
                 title: photo.title || `Kỷ niệm #${idx + 1}`,
                 texture: tex,
                 aspect: photo.aspect || natW / natH,
               });
             };
-            img.onerror = () => resolve(null);
+            img.onerror = () => finish(null);
             img.src = photo.url;
           })
       )
