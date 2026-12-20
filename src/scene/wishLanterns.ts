@@ -34,6 +34,8 @@ interface LanternInstance {
   coreGroup: THREE.Group;
   halo: THREE.Sprite;
   haloMat: THREE.SpriteMaterial;
+  outerRing: THREE.Sprite;
+  outerRingMat: THREE.SpriteMaterial;
   ringMesh: THREE.Mesh | null;
   labelSprite: THREE.Sprite | null;
   labelMat: THREE.SpriteMaterial | null;
@@ -88,6 +90,46 @@ function createStarHaloTexture(): THREE.CanvasTexture {
       ctx.ellipse(0, 0, half * 0.82, 3.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Translucent luminous outer beacon ring texture tinted per wish star color
+ * so floating wish stars stand out clearly from falling snow at any camera angle.
+ */
+function createOuterRingTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size / 2;
+    // Soft translucent glass fill inside the ring + luminous ring band
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+    grad.addColorStop(0.54, 'rgba(255, 255, 255, 0.08)');
+    grad.addColorStop(0.66, 'rgba(255, 255, 255, 0.48)');
+    grad.addColorStop(0.73, 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.79, 'rgba(255, 255, 255, 0.42)');
+    grad.addColorStop(0.9, 'rgba(255, 255, 255, 0.08)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Crisp translucent circle rim for clear visual silhouette
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(half, half, half * 0.72, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2.4;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
+    ctx.shadowBlur = 8;
+    ctx.stroke();
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -153,6 +195,7 @@ export function createWishLanternManager(
   scene.add(containerGroup);
 
   const haloTex = createStarHaloTexture();
+  const outerRingTex = createOuterRingTexture();
   const coreGeoA = new THREE.OctahedronGeometry(0.155, 0);
   const coreGeoB = new THREE.OctahedronGeometry(0.12, 0);
   const ringGeo = new THREE.TorusGeometry(0.245, 0.015, 8, 28);
@@ -309,6 +352,20 @@ export function createWishLanternManager(
     halo.scale.set(haloSize, haloSize, 1);
     group.add(halo);
 
+    // Translucent color-matched outer ring so every wish star stands out clearly
+    const outerRingMat = new THREE.SpriteMaterial({
+      map: outerRingTex,
+      color: spec.threeColor,
+      transparent: true,
+      opacity: isFeatured ? 0.62 : 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const outerRing = new THREE.Sprite(outerRingMat);
+    const outerRingSize = isFeatured ? 1.24 : 1.02;
+    outerRing.scale.set(outerRingSize, outerRingSize, 1);
+    group.add(outerRing);
+
     // Floating name label (always visible in couple rooms, or visible on hover in public mode)
     const labelText = wish.recipientName
       ? `${wish.authorName} → ${wish.recipientName}`
@@ -358,6 +415,8 @@ export function createWishLanternManager(
       coreGroup,
       halo,
       haloMat,
+      outerRing,
+      outerRingMat,
       ringMesh,
       labelSprite,
       labelMat,
@@ -388,6 +447,7 @@ export function createWishLanternManager(
       item.ringMesh.material.dispose();
     }
     item.haloMat.dispose();
+    item.outerRingMat.dispose();
     if (item.labelMat) {
       item.labelMat.map?.dispose();
       item.labelMat.dispose();
@@ -555,6 +615,22 @@ export function createWishLanternManager(
         (1 + flareBoost * 1.15);
       item.halo.scale.set(pulse, pulse, 1);
 
+      // Breathing translucent outer beacon ring (brightens & expands on hover/open)
+      const ringBreath = 0.94 + Math.sin(elapsed * 2.1 + item.bobPhase * 1.3) * 0.08;
+      const ringBaseSize = item.isFeatured ? 1.24 : 1.02;
+      const ringScale =
+        ringBaseSize *
+        ringBreath *
+        (isHovered ? 1.22 : 1.0) *
+        (1 + flareBoost * 0.9);
+      item.outerRing.scale.set(ringScale, ringScale, 1);
+      const targetRingOpacity =
+        (item.isFeatured ? 0.62 : 0.52) *
+          (0.88 + Math.sin(elapsed * 2.4 + item.bobPhase) * 0.12) *
+          (isHovered ? 1.45 : 1.0) +
+        flareBoost * 0.45;
+      item.outerRingMat.opacity = clamp01(targetRingOpacity);
+
       // Show floating name badge smoothly on couple rooms or when hovered
       if (item.labelSprite && item.labelMat) {
         const wantLabel = currentMode === 'couple' || isHovered;
@@ -616,6 +692,7 @@ export function createWishLanternManager(
     hitGeo.dispose();
     hitMat.dispose();
     haloTex.dispose();
+    outerRingTex.dispose();
     burstGeo.dispose();
     burstMat.dispose();
   }
