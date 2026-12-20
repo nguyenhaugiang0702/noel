@@ -14,6 +14,10 @@ import {
   type FireworkTriggerOptions,
   createFireworksShow,
 } from './fireworksShow';
+import {
+  type SnowfallStyleSpec,
+  createSnowfallSystem,
+} from './snowfallSystem';
 
 export interface ChristmasSceneHandle {
   scene: THREE.Scene;
@@ -27,6 +31,8 @@ export interface ChristmasSceneHandle {
   stopFireworks: () => void;
   isFireworksActive: () => boolean;
   getSnowmanStatus: () => SnowmanProgressStatus;
+  getSnowfallStyle: () => SnowfallStyleSpec;
+  nextSnowfallStyle: () => SnowfallStyleSpec;
   dispose: () => void;
 }
 
@@ -677,38 +683,12 @@ export function createChristmasScene(
     scene.add(pine);
   });
 
-  const snowCount = 1400;
-  const snowGeo = new THREE.BufferGeometry();
-  const snowPositions = new Float32Array(snowCount * 3);
-  const snowSpeeds = new Float32Array(snowCount);
-
-  for (let i = 0; i < snowCount; i++) {
-    snowPositions[i * 3] = (Math.random() - 0.5) * 32;
-    snowPositions[i * 3 + 1] = Math.random() * 18;
-    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 32;
-    snowSpeeds[i] = 0.6 + Math.random() * 1.1;
-  }
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-
-  const snowTex = createRadialGlowTexture(
-    'rgba(255, 255, 255, 1)',
-    'rgba(255, 255, 255, 0)',
-    64
+  const snowfall = createSnowfallSystem(scene, 1400);
+  const snowmanBuilder = createSnowmanBuilder(
+    scene,
+    getGroundHeight,
+    snowfall.softGlowTexture
   );
-  const snowSystem = new THREE.Points(
-    snowGeo,
-    new THREE.PointsMaterial({
-      map: snowTex,
-      size: 0.22,
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  scene.add(snowSystem);
-
-  const snowmanBuilder = createSnowmanBuilder(scene, getGroundHeight, snowTex);
   const parkBenches = createChristmasBenches(scene, getSurfaceHeight);
 
   function updateEnvironment(elapsed: number, dt: number): void {
@@ -727,59 +707,7 @@ export function createChristmasScene(
     const snowTarget = snowmanBuilder.getActiveBuildTarget();
     const windGust = snowmanBuilder.getWindGust();
 
-    const pos = snowGeo.attributes.position.array as Float32Array;
-    for (let i = 0; i < snowCount; i++) {
-      const idx = i * 3;
-      const isStreamFlake = snowTarget !== null && i % 6 === 0;
-
-      if (isStreamFlake && snowTarget) {
-        const dx = snowTarget.x - pos[idx];
-        const dz = snowTarget.z - pos[idx + 2];
-        const horizDist = Math.hypot(dx, dz);
-
-        if (horizDist < 15 && pos[idx + 1] > snowTarget.y - 0.15) {
-          const invDist = 1 / Math.max(0.25, horizDist);
-          const pull = (1.35 + (1 - Math.min(1, horizDist / 15)) * 2.1) * snowTarget.strength;
-          const swirl = 1.45 * snowTarget.strength;
-          pos[idx] += (dx * invDist * pull - dz * invDist * swirl) * dt;
-          pos[idx + 2] += (dz * invDist * pull + dx * invDist * swirl) * dt;
-          pos[idx + 1] -= (snowSpeeds[i] * 1.35 + 0.55) * dt;
-
-          if (horizDist < 0.42 && pos[idx + 1] <= snowTarget.y + 0.6) {
-            const angle = Math.random() * Math.PI * 2;
-            const spawnR = 2.0 + Math.random() * 8.5;
-            pos[idx] = snowTarget.x + Math.cos(angle) * spawnR;
-            pos[idx + 1] = 13.5 + Math.random() * 5.0;
-            pos[idx + 2] = snowTarget.z + Math.sin(angle) * spawnR;
-            continue;
-          }
-        } else {
-          pos[idx + 1] -= snowSpeeds[i] * dt;
-          pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
-        }
-      } else {
-        pos[idx + 1] -= snowSpeeds[i] * dt;
-        pos[idx] += Math.sin(elapsed * 0.7 + i) * 0.18 * dt;
-      }
-
-      if (windGust.strength > 0.01) {
-        pos[idx] += windGust.dirX * windGust.strength * 9.5 * dt;
-        pos[idx + 2] += windGust.dirZ * windGust.strength * 9.5 * dt;
-        pos[idx] += Math.sin(elapsed * 5.2 + i) * windGust.strength * 1.4 * dt;
-
-        if (pos[idx] > 16) pos[idx] -= 32;
-        else if (pos[idx] < -16) pos[idx] += 32;
-        if (pos[idx + 2] > 16) pos[idx + 2] -= 32;
-        else if (pos[idx + 2] < -16) pos[idx + 2] += 32;
-      }
-
-      if (pos[idx + 1] < 0) {
-        pos[idx + 1] = 17.5;
-        pos[idx] = (Math.random() - 0.5) * 32;
-        pos[idx + 2] = (Math.random() - 0.5) * 32;
-      }
-    }
-    snowGeo.attributes.position.needsUpdate = true;
+    snowfall.update(elapsed, dt, snowTarget, windGust);
 
     // Cinematic camera sweep animation (yields immediately if user interacts)
     if (cinematicState.active) {
@@ -1099,6 +1027,8 @@ export function createChristmasScene(
     isFireworksActive: () =>
       skyCameraState.phase !== 'idle' || fireworksShow.isActive(),
     getSnowmanStatus: snowmanBuilder.getStatus,
+    getSnowfallStyle: snowfall.getCurrentStyle,
+    nextSnowfallStyle: snowfall.nextStyle,
     dispose: () => {
       window.removeEventListener('resize', handleResize);
       controls.removeEventListener('start', cancelCinematic);
@@ -1108,6 +1038,7 @@ export function createChristmasScene(
       fireworksShow.dispose();
       parkBenches.dispose();
       snowmanBuilder.dispose();
+      snowfall.dispose();
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
