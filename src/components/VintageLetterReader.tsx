@@ -20,14 +20,6 @@ interface VintageLetterPaperProps {
   onWritingCompleteChange?: (done: boolean, meta?: { skipped: boolean }) => void;
 }
 
-interface QuillSparkle {
-  id: number;
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-}
-
 function CornerFiligreeSvg({ className }: { className: string }) {
   return (
     <svg
@@ -223,7 +215,6 @@ export default function VintageLetterPaper({
   const chars = useMemo(() => Array.from(message), [message]);
   const [visibleCount, setVisibleCount] = useState(0);
   const [replayNonce, setReplayNonce] = useState(0);
-  const [sparkles, setSparkles] = useState<QuillSparkle[]>([]);
 
   // Voice message inline player state
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -288,7 +279,6 @@ export default function VintageLetterPaper({
   useEffect(() => {
     skippedRef.current = false;
     setVisibleCount(0);
-    setSparkles([]);
     userScrolledRef.current = false;
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = 0;
@@ -330,48 +320,50 @@ export default function VintageLetterPaper({
     return () => window.clearTimeout(timer);
   }, [visibleCount, chars]);
 
-  // Auto-scroll parchment smoothly while the quill writes downward on long letters
-  useEffect(() => {
-    if (!isWriting || userScrolledRef.current) return;
-    const scrollEl = scrollAreaRef.current;
-    const caretEl = caretRef.current;
-    if (!scrollEl || !caretEl) return;
+  // Cached quill target position (re-measured only when text/scroll changes, avoiding 60fps layout thrashing)
+  const quillTargetRef = useRef({ x: 60, y: 120, ready: false });
 
-    const scrollRect = scrollEl.getBoundingClientRect();
-    const caretRect = caretEl.getBoundingClientRect();
-    const distFromBottom = scrollRect.bottom - caretRect.bottom;
-    if (distFromBottom < 48) {
-      scrollEl.scrollTop += 48 - distFromBottom + 10;
-    }
-  }, [visibleCount, isWriting]);
-
-  // Subtle golden ink sparkles drifting off the nib every ~6 characters
-  const sparkleIdRef = useRef(0);
-  useEffect(() => {
-    if (
-      !isWriting ||
-      visibleCount === 0 ||
-      visibleCount % VINTAGE_LETTER_CONFIG.sparkleEveryChars !== 0
-    ) {
-      return;
-    }
+  function measureQuillTarget(): void {
     const paperEl = paperRef.current;
-    const caretEl = caretRef.current;
-    if (!paperEl || !caretEl) return;
-
+    if (!paperEl) return;
     const pRect = paperEl.getBoundingClientRect();
-    const cRect = caretEl.getBoundingClientRect();
-    const x = cRect.left - pRect.left;
-    const y = cRect.bottom - pRect.top - 4;
-    if (y < 0 || y > pRect.height) return;
+    const writing = isWritingRef.current;
+    const anchorEl = writing
+      ? caretRef.current
+      : signatureAnchorRef.current ?? caretRef.current;
 
-    const id = ++sparkleIdRef.current;
-    const dx = (Math.random() - 0.5) * 26;
-    const dy = -12 - Math.random() * 18;
-    setSparkles((prev) => [...prev.slice(-7), { id, x, y, dx, dy }]);
+    let targetX = pRect.width - 54;
+    let targetY = pRect.height - 44;
+    if (anchorEl) {
+      const aRect = anchorEl.getBoundingClientRect();
+      targetX = aRect.left - pRect.left + (writing ? 1 : 18);
+      targetY = aRect.bottom - pRect.top - (writing ? 5 : 10);
+    }
+    quillTargetRef.current = {
+      x: Math.max(18, Math.min(pRect.width - 14, targetX)),
+      y: Math.max(46, Math.min(pRect.height - 20, targetY)),
+      ready: true,
+    };
+  }
+
+  // Auto-scroll parchment & refresh cached quill anchor only when visible text updates
+  useEffect(() => {
+    if (isWriting && !userScrolledRef.current) {
+      const scrollEl = scrollAreaRef.current;
+      const caretEl = caretRef.current;
+      if (scrollEl && caretEl) {
+        const scrollRect = scrollEl.getBoundingClientRect();
+        const caretRect = caretEl.getBoundingClientRect();
+        const distFromBottom = scrollRect.bottom - caretRect.bottom;
+        if (distFromBottom < 48) {
+          scrollEl.scrollTop += 48 - distFromBottom + 10;
+        }
+      }
+    }
+    measureQuillTarget();
   }, [visibleCount, isWriting]);
 
-  // 60fps floating mid-air quill tracker with line-return lift arc & handwriting motion
+  // Lightweight quill tracker: runs while writing, then settles gently and stops RAF to save CPU/GPU
   useEffect(() => {
     let rafId = 0;
     let initialized = false;
@@ -379,8 +371,11 @@ export default function VintageLetterPaper({
     let curY = 120;
     let prevTargetX = 60;
     let prevTargetY = 120;
-    let liftArc = 1; // 0 = touching paper, 1 = floating in mid-air
+    let liftArc = 1;
+    let settleElapsed = 0;
     let lastTs = 0;
+
+    measureQuillTarget();
 
     function tick(ts: number): void {
       if (!lastTs) lastTs = ts;
@@ -388,39 +383,21 @@ export default function VintageLetterPaper({
       lastTs = ts;
       const t = ts / 1000;
 
-      const paperEl = paperRef.current;
       const quillEl = quillElRef.current;
       const shadowEl = shadowElRef.current;
+      const writing = isWritingRef.current;
 
-      if (paperEl && quillEl && shadowEl) {
-        const pRect = paperEl.getBoundingClientRect();
-        const writing = isWritingRef.current;
-        const anchorEl = writing
-          ? caretRef.current
-          : signatureAnchorRef.current ?? caretRef.current;
-
-        let targetX = pRect.width - 54;
-        let targetY = pRect.height - 44;
-
-        if (anchorEl) {
-          const aRect = anchorEl.getBoundingClientRect();
-          targetX = aRect.left - pRect.left + (writing ? 1 : 18);
-          targetY = aRect.bottom - pRect.top - (writing ? 5 : 10);
-        }
-
-        // Clamp within paper frame cleanly
-        targetX = Math.max(18, Math.min(pRect.width - 14, targetX));
-        targetY = Math.max(46, Math.min(pRect.height - 20, targetY));
+      if (quillEl && shadowEl && quillTargetRef.current.ready) {
+        const { x: targetX, y: targetY } = quillTargetRef.current;
 
         if (!initialized) {
           initialized = true;
-          curX = targetX + 34;
-          curY = targetY - 46;
+          curX = targetX + 26;
+          curY = targetY - 34;
           prevTargetX = targetX;
           prevTargetY = targetY;
         }
 
-        // Detect line wrap (carriage return) to lift the quill gracefully through mid-air
         const jumpDist = Math.hypot(targetX - prevTargetX, targetY - prevTargetY);
         if (writing && jumpDist > 42) {
           liftArc = 1;
@@ -429,38 +406,39 @@ export default function VintageLetterPaper({
         prevTargetY = targetY;
 
         const targetLift = writing ? 0 : 1;
-        const liftSpeed = writing ? 8.5 : 3.2;
+        const liftSpeed = writing ? 9 : 4.2;
         liftArc += (targetLift - liftArc) * Math.min(1, dt * liftSpeed);
 
-        const followSpeed = writing ? 22 : 5.5;
+        const followSpeed = writing ? 22 : 7.5;
         curX += (targetX - curX) * Math.min(1, dt * followSpeed);
         curY += (targetY - curY) * Math.min(1, dt * followSpeed);
 
-        // Organic floating + calligraphy stroke motion
-        const strokeX = writing
-          ? Math.sin(t * 28) * 2.1 * (1 - liftArc)
-          : Math.sin(t * 1.4) * 3.5;
+        const strokeX = writing ? Math.sin(t * 24) * 1.6 * (1 - liftArc) : 0;
         const strokeY = writing
-          ? Math.cos(t * 22) * 1.7 * (1 - liftArc) - liftArc * 26
-          : -18 - Math.sin(t * 2.2) * 6.5;
-
+          ? Math.cos(t * 20) * 1.3 * (1 - liftArc) - liftArc * 20
+          : -16;
         const tiltDeg = writing
-          ? -3 + Math.sin(t * 17) * 4.5 + liftArc * 10
-          : 6 + Math.sin(t * 1.7) * 3.8;
+          ? -3 + Math.sin(t * 16) * 3.5 + liftArc * 9
+          : 6;
 
         const nibX = curX + strokeX;
         const nibY = curY + strokeY;
+        quillEl.style.transform = `translate3d(${(nibX - 3.5).toFixed(1)}px, ${(nibY - 132.5).toFixed(1)}px, 0) rotate(${tiltDeg.toFixed(1)}deg)`;
 
-        // Place exact SVG nib tip (4px from left, 4px from bottom of 136px SVG) on (nibX, nibY)
-        quillEl.style.transform = `translate3d(${(nibX - 3.5).toFixed(1)}px, ${(nibY - 132.5).toFixed(1)}px, 0) rotate(${tiltDeg.toFixed(2)}deg)`;
-
-        // Ground shadow directly beneath the quill on the parchment expands as pen lifts
-        const shadowScale = 0.72 + liftArc * 0.55;
-        const shadowOpacity = writing ? 0.34 - liftArc * 0.14 : 0.18;
-        const shadowOffsetX = 12 + liftArc * 14;
-        const shadowOffsetY = 2 + liftArc * 10;
-        shadowEl.style.transform = `translate3d(${(curX + shadowOffsetX).toFixed(1)}px, ${(curY + shadowOffsetY).toFixed(1)}px, 0) scale(${shadowScale.toFixed(2)})`;
+        const shadowScale = 0.72 + liftArc * 0.45;
+        const shadowOpacity = writing ? 0.3 - liftArc * 0.12 : 0.16;
+        shadowEl.style.transform = `translate3d(${(curX + 12 + liftArc * 10).toFixed(1)}px, ${(curY + 2 + liftArc * 8).toFixed(1)}px, 0) scale(${shadowScale.toFixed(2)})`;
         shadowEl.style.opacity = shadowOpacity.toFixed(2);
+      }
+
+      if (!writing) {
+        settleElapsed += dt;
+        // Stop animating once the quill reaches its resting spot beside the signature
+        if (settleElapsed >= 0.75) {
+          return;
+        }
+      } else {
+        settleElapsed = 0;
       }
 
       rafId = requestAnimationFrame(tick);
@@ -684,25 +662,8 @@ export default function VintageLetterPaper({
         </div>
       </div>
 
-      {/* Floating mid-air antique European quill + soft shadow + golden ink motes */}
+      {/* Floating mid-air antique European quill + soft shadow */}
       <div className="floating-quill-layer" aria-hidden="true">
-        {sparkles.map((sp) => (
-          <span
-            key={sp.id}
-            className="quill-ink-sparkle"
-            style={
-              {
-                left: `${sp.x}px`,
-                top: `${sp.y}px`,
-                '--sp-dx': `${sp.dx.toFixed(1)}px`,
-                '--sp-dy': `${sp.dy.toFixed(1)}px`,
-                color: accentColor,
-              } as React.CSSProperties
-            }
-          >
-            ✦
-          </span>
-        ))}
         <div ref={shadowElRef} className="floating-quill-shadow" />
         <div ref={quillElRef} className="floating-quill-pen">
           <AntiqueQuillSvg />

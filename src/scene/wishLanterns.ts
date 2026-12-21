@@ -499,9 +499,9 @@ export function createWishLanternManager(
   function triggerWishOpenBurst(wishId: string): void {
     const item = lanterns.find((l) => l.wish.id === wishId);
     if (!item) return;
-    item.openFlare = 1;
+    item.openFlare = 0.85;
     const spec = STAR_COLOR_SPECS[item.wish.starColor] ?? STAR_COLOR_SPECS.gold;
-    emitStardust(item.group.position, 42, spec.threeColor, 1.85);
+    emitStardust(item.group.position, 16, spec.threeColor, 1.35);
   }
 
   function removeWish(wishId: string): void {

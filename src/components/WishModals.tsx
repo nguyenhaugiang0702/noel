@@ -2081,9 +2081,7 @@ interface WishFxParticle {
   age: number;
   life: number;
   color: string;
-  shape: 'star4' | 'flake' | 'orb';
-  ambient: boolean;
-  phase: number;
+  shape: 'star4' | 'orb';
 }
 
 function drawFourPointStar(
@@ -2104,24 +2102,6 @@ function drawFourPointStar(
   ctx.fill();
 }
 
-function drawMiniFlake(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.lineWidth = 1.25;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {
-    ctx.save();
-    ctx.rotate((i * Math.PI) / 3);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -r);
-    ctx.moveTo(0, -r * 0.55);
-    ctx.lineTo(-r * 0.28, -r * 0.8);
-    ctx.moveTo(0, -r * 0.55);
-    ctx.lineTo(r * 0.28, -r * 0.8);
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
 function WishOpeningFxCanvas({
   triggerKey,
   primaryHex,
@@ -2139,76 +2119,42 @@ function WishOpeningFxCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    function resize(): void {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas!.width = Math.floor(width * dpr);
-      canvas!.height = Math.floor(height * dpr);
-      canvas!.style.width = `${width}px`;
-      canvas!.style.height = `${height}px`;
-      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-
-    resize();
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    // Cap DPR to 1 and run a lightweight one-shot burst (no shadowBlur, no infinite loop)
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     const cx = width / 2;
     const cy = height / 2;
-    const palette = [primaryHex, glowHex, '#fff8e1', '#d8f3ff'];
+    const palette = [primaryHex, glowHex, '#fff8e1'];
     const particles: WishFxParticle[] = [];
 
-    // 1. Radiant starburst radiating outward behind the wish card
-    const burstTotal = 54;
+    const burstTotal = 16;
     for (let i = 0; i < burstTotal; i++) {
       const angle = (i / burstTotal) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-      const speed = 130 + Math.random() * 290;
-      const shape: WishFxParticle['shape'] =
-        i % 3 === 0 ? 'star4' : i % 3 === 1 ? 'flake' : 'orb';
+      const speed = 120 + Math.random() * 190;
+      const shape: WishFxParticle['shape'] = i % 2 === 0 ? 'star4' : 'orb';
       particles.push({
-        x: cx + Math.cos(angle) * 24,
-        y: cy + Math.sin(angle) * 20,
+        x: cx + Math.cos(angle) * 20,
+        y: cy + Math.sin(angle) * 16,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 20,
-        size: shape === 'orb' ? 3 + Math.random() * 4.5 : 6 + Math.random() * 8,
+        vy: Math.sin(angle) * speed - 12,
+        size: shape === 'orb' ? 2.8 + Math.random() * 2.8 : 5 + Math.random() * 5,
         rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 4.5,
+        vRot: (Math.random() - 0.5) * 3.2,
         age: 0,
-        life: 0.85 + Math.random() * 0.9,
+        life: 0.55 + Math.random() * 0.35,
         color: palette[i % palette.length],
         shape,
-        ambient: false,
-        phase: Math.random() * Math.PI * 2,
-      });
-    }
-
-    // 2. Gentle ambient twinkling firefly stars drifting around the modal
-    for (let i = 0; i < 24; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const rx = 170 + Math.random() * 140;
-      const ry = 120 + Math.random() * 110;
-      particles.push({
-        x: cx + Math.cos(angle) * rx,
-        y: cy + Math.sin(angle) * ry,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -8 - Math.random() * 18,
-        size: 3.5 + Math.random() * 5,
-        rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 1.6,
-        age: Math.random() * 2,
-        life: 2.2 + Math.random() * 1.8,
-        color: palette[i % palette.length],
-        shape: i % 2 === 0 ? 'star4' : 'orb',
-        ambient: true,
-        phase: Math.random() * Math.PI * 2,
       });
     }
 
     let waveAge = 0;
-    const waveLife = 0.72;
+    const waveLife = 0.48;
     let rafId = 0;
     let lastTs = 0;
 
@@ -2219,22 +2165,18 @@ function WishOpeningFxCanvas({
 
       ctx!.clearRect(0, 0, width, height);
 
-      // Expanding glowing light wave behind the card on reveal
       if (waveAge < waveLife) {
         waveAge += dt;
         const wt = Math.min(1, waveAge / waveLife);
         const eased = 1 - Math.pow(1 - wt, 3);
-        const radius = 40 + eased * 320;
-        const alpha = (1 - wt) * 0.52;
+        const radius = 38 + eased * 240;
 
         ctx!.save();
         ctx!.beginPath();
-        ctx!.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+        ctx!.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx!.strokeStyle = primaryHex;
-        ctx!.globalAlpha = alpha;
-        ctx!.lineWidth = 3 * (1 - wt) + 0.8;
-        ctx!.shadowColor = glowHex;
-        ctx!.shadowBlur = 18;
+        ctx!.globalAlpha = (1 - wt) * 0.38;
+        ctx!.lineWidth = 2.2 * (1 - wt) + 0.6;
         ctx!.stroke();
         ctx!.restore();
       }
@@ -2242,50 +2184,29 @@ function WishOpeningFxCanvas({
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.age += dt;
-
         if (p.age >= p.life) {
-          if (p.ambient) {
-            // Recycle ambient floating stardust gracefully around the card
-            const angle = Math.random() * Math.PI * 2;
-            const rx = 155 + Math.random() * 145;
-            const ry = 105 + Math.random() * 115;
-            p.x = width / 2 + Math.cos(angle) * rx;
-            p.y = height / 2 + Math.sin(angle) * ry;
-            p.age = 0;
-          } else {
-            particles.splice(i, 1);
-            continue;
-          }
+          particles.splice(i, 1);
+          continue;
         }
 
         const t = p.age / p.life;
-        if (!p.ambient) {
-          const damp = Math.exp(-2.6 * dt);
-          p.vx *= damp;
-          p.vy = p.vy * damp + 42 * dt;
-        }
-        p.x += (p.vx + Math.sin(p.age * 3.5 + p.phase) * 10) * dt;
+        const damp = Math.exp(-3.1 * dt);
+        p.vx *= damp;
+        p.vy = p.vy * damp + 28 * dt;
+        p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vRot * dt;
 
-        const env = p.ambient
-          ? Math.sin(t * Math.PI) * 0.78
-          : Math.min(1, t / 0.1) * Math.pow(1 - t, 1.3);
-        const twinkle = 0.72 + Math.sin(p.age * 11 + p.phase) * 0.28;
+        const alpha = Math.min(1, t / 0.12) * Math.pow(1 - t, 1.4) * 0.85;
 
         ctx!.save();
-        ctx!.globalAlpha = Math.max(0, Math.min(1, env * twinkle));
+        ctx!.globalAlpha = Math.max(0, Math.min(1, alpha));
         ctx!.translate(p.x, p.y);
         ctx!.rotate(p.rot);
         ctx!.fillStyle = p.color;
-        ctx!.strokeStyle = p.color;
-        ctx!.shadowColor = glowHex;
-        ctx!.shadowBlur = 10;
 
         if (p.shape === 'star4') {
           drawFourPointStar(ctx!, p.size);
-        } else if (p.shape === 'flake') {
-          drawMiniFlake(ctx!, p.size);
         } else {
           ctx!.beginPath();
           ctx!.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
@@ -2294,15 +2215,16 @@ function WishOpeningFxCanvas({
         ctx!.restore();
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (particles.length > 0 || waveAge < waveLife) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        ctx!.clearRect(0, 0, width, height);
+      }
     }
 
     rafId = requestAnimationFrame(tick);
-    window.addEventListener('resize', resize);
-
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
     };
   }, [triggerKey, primaryHex, glowHex]);
 
